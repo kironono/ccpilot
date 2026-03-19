@@ -167,7 +167,13 @@ func (m IssueDetail) View() string {
 
 	t := m.task
 
-	title := titleStyle.Render(fmt.Sprintf("Issue #%d: %s", t.Issue.Number, t.Issue.Title))
+	contentWidth := m.width - 2 // PaddingLeft(1) + right margin
+
+	titleText := fmt.Sprintf("Issue #%d: %s", t.Issue.Number, t.Issue.Title)
+	if runewidth.StringWidth(titleText) > contentWidth {
+		titleText = runewidth.Truncate(titleText, contentWidth-3, "...")
+	}
+	title := titleStyle.Render(titleText)
 
 	statusStyle := statusStyleForTask(t.Status)
 	statusLine := lipgloss.NewStyle().PaddingLeft(1).
@@ -176,9 +182,13 @@ func (m IssueDetail) View() string {
 	parts := []string{title, statusLine}
 
 	if t.Branch != "" {
+		branchText := fmt.Sprintf("Branch: %s", t.Branch)
+		if runewidth.StringWidth(branchText) > contentWidth {
+			branchText = runewidth.Truncate(branchText, contentWidth-3, "...")
+		}
 		branchLine := lipgloss.NewStyle().PaddingLeft(1).
 			Foreground(lipgloss.Color("33")).
-			Render(fmt.Sprintf("Branch: %s", t.Branch))
+			Render(branchText)
 		parts = append(parts, branchLine)
 	}
 
@@ -187,14 +197,17 @@ func (m IssueDetail) View() string {
 		for i, l := range t.Issue.Labels {
 			names[i] = l.Name
 		}
+		labelsText := "Labels: " + strings.Join(names, ", ")
+		if runewidth.StringWidth(labelsText) > contentWidth {
+			labelsText = runewidth.Truncate(labelsText, contentWidth-3, "...")
+		}
 		labelsLine := lipgloss.NewStyle().PaddingLeft(1).
 			Foreground(lipgloss.Color("214")).
-			Render("Labels: " + strings.Join(names, ", "))
+			Render(labelsText)
 		parts = append(parts, labelsLine)
 	}
 
 	if t.Issue.URL != "" {
-		contentWidth := m.width - 2
 		url := t.Issue.URL
 		if runewidth.StringWidth(url) > contentWidth {
 			url = runewidth.Truncate(url, contentWidth-3, "...")
@@ -206,14 +219,22 @@ func (m IssueDetail) View() string {
 	}
 
 	if t.PRURL != "" {
+		prText := fmt.Sprintf("PR: %s", t.PRURL)
+		if runewidth.StringWidth(prText) > contentWidth {
+			prText = runewidth.Truncate(prText, contentWidth-3, "...")
+		}
 		prLine := lipgloss.NewStyle().PaddingLeft(1).
 			Foreground(lipgloss.Color("42")).
-			Render(fmt.Sprintf("PR: %s", t.PRURL))
+			Render(prText)
 		parts = append(parts, prLine)
 	} else if t.Error != nil {
+		errText := fmt.Sprintf("Error: %s", t.Error)
+		if runewidth.StringWidth(errText) > contentWidth {
+			errText = runewidth.Truncate(errText, contentWidth-3, "...")
+		}
 		errLine := lipgloss.NewStyle().PaddingLeft(1).
 			Foreground(lipgloss.Color("196")).
-			Render(fmt.Sprintf("Error: %s", t.Error))
+			Render(errText)
 		parts = append(parts, errLine)
 	}
 

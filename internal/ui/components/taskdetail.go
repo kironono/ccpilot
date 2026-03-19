@@ -63,7 +63,7 @@ func (m *TaskDetail) ScrollDown() {
 	if m.task == nil {
 		return
 	}
-	maxOffset := len(m.task.Log) - m.visibleLines()
+	maxOffset := m.totalRenderedLines() - m.visibleLines()
 	if maxOffset < 0 {
 		maxOffset = 0
 	}
@@ -83,7 +83,7 @@ func (m *TaskDetail) PageDown() {
 	if m.task == nil {
 		return
 	}
-	maxOffset := len(m.task.Log) - m.visibleLines()
+	maxOffset := m.totalRenderedLines() - m.visibleLines()
 	if maxOffset < 0 {
 		maxOffset = 0
 	}
@@ -97,11 +97,32 @@ func (m *TaskDetail) scrollToBottom() {
 	if m.task == nil {
 		return
 	}
-	maxOffset := len(m.task.Log) - m.visibleLines()
+	maxOffset := m.totalRenderedLines() - m.visibleLines()
 	if maxOffset < 0 {
 		maxOffset = 0
 	}
 	m.offset = maxOffset
+}
+
+func (m TaskDetail) contentWidth() int {
+	w := m.width - 5
+	if w < 10 {
+		w = 10
+	}
+	return w
+}
+
+func (m TaskDetail) totalRenderedLines() int {
+	if m.task == nil {
+		return 0
+	}
+	cw := m.contentWidth()
+	total := 0
+	for _, ll := range m.task.Log {
+		lines := renderLogLines(ll, cw)
+		total += len(lines)
+	}
+	return total
 }
 
 func (m TaskDetail) visibleLines() int {
@@ -136,26 +157,28 @@ func (m TaskDetail) View() string {
 		return lipgloss.JoinVertical(lipgloss.Left, title, separator, empty)
 	}
 
-	contentWidth := m.width - 5 // 1 char for scrollbar
-	if contentWidth < 10 {
-		contentWidth = 10
+	cw := m.contentWidth()
+
+	// Build all rendered lines
+	var allLines []string
+	for _, ll := range m.task.Log {
+		allLines = append(allLines, renderLogLines(ll, cw)...)
 	}
 
 	visible := m.visibleLines()
-	var logLines []string
-	if len(m.task.Log) > 0 {
-		end := m.offset + visible
-		if end > len(m.task.Log) {
-			end = len(m.task.Log)
-		}
-		start := m.offset
-		if start < 0 {
-			start = 0
-		}
-		for i := start; i < end; i++ {
-			logLines = append(logLines, renderLogLine(m.task.Log[i], contentWidth))
-		}
+	start := m.offset
+	if start < 0 {
+		start = 0
 	}
+	if start > len(allLines) {
+		start = len(allLines)
+	}
+	end := start + visible
+	if end > len(allLines) {
+		end = len(allLines)
+	}
+
+	logLines := allLines[start:end]
 
 	for len(logLines) < visible {
 		logLines = append(logLines, "")
@@ -163,15 +186,19 @@ func (m TaskDetail) View() string {
 
 	logContent := strings.Join(logLines, "\n")
 
-	return lipgloss.JoinVertical(lipgloss.Left, title, separator, logContent)
-}
+	result := lipgloss.JoinVertical(lipgloss.Left, title, separator, logContent)
 
-func renderLogLine(ll claude.LogLine, maxWidth int) string {
-	text := ll.Text
-	if runewidth.StringWidth(text) > maxWidth {
-		text = runewidth.Truncate(text, maxWidth-3, "...")
+	// Enforce strict height limit to prevent overflow
+	resultLines := strings.Split(result, "\n")
+	if len(resultLines) > m.height {
+		resultLines = resultLines[:m.height]
+		result = strings.Join(resultLines, "\n")
 	}
 
+	return result
+}
+
+func renderLogLines(ll claude.LogLine, maxWidth int) []string {
 	var style lipgloss.Style
 	switch ll.EventType {
 	case "tool_use":
@@ -184,5 +211,54 @@ func renderLogLine(ll claude.LogLine, maxWidth int) string {
 		style = logStyleText
 	}
 
-	return " " + style.Render(text)
+	wrapped := wrapText(ll.Text, maxWidth)
+	result := make([]string, len(wrapped))
+	for i, line := range wrapped {
+		if i == 0 {
+			result[i] = " " + style.Render(line)
+		} else {
+			result[i] = "   " + style.Render(line)
+		}
+	}
+	return result
+}
+
+// wrapText wraps text at maxWidth based on display width (runewidth).
+// Embedded newlines are handled by splitting first.
+func wrapText(text string, maxWidth int) []string {
+	if maxWidth <= 0 {
+		return []string{text}
+	}
+
+	// Split by embedded newlines first
+	paragraphs := strings.Split(text, "\n")
+	var lines []string
+	for _, para := range paragraphs {
+		if runewidth.StringWidth(para) <= maxWidth {
+			lines = append(lines, para)
+			continue
+		}
+		for len(para) > 0 {
+			w := 0
+			cut := 0
+			for i, r := range para {
+				rw := runewidth.RuneWidth(r)
+				if w+rw > maxWidth {
+					cut = i
+					break
+				}
+				w += rw
+				cut = i + len(string(r))
+			}
+			if cut == 0 {
+				cut = len(string([]rune(para)[0]))
+			}
+			lines = append(lines, para[:cut])
+			para = para[cut:]
+		}
+	}
+	if len(lines) == 0 {
+		lines = []string{""}
+	}
+	return lines
 }
