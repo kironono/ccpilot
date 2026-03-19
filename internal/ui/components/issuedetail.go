@@ -112,7 +112,7 @@ func (m IssueDetail) metaLines() int {
 	if m.task == nil {
 		return 2
 	}
-	n := 3 // title + status + separator
+	n := 5 // header + headerSeparator + title + status + separator
 	if m.task.Branch != "" {
 		n++
 	}
@@ -156,18 +156,23 @@ func (m IssueDetail) View() string {
 		Foreground(lipgloss.Color("170")).
 		PaddingLeft(1)
 
+	separatorStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("236"))
+	headerSeparator := separatorStyle.Render(strings.Repeat("─", m.width))
+
 	if m.task == nil {
 		title := titleStyle.Render("Issue Detail")
 		empty := lipgloss.NewStyle().
 			Foreground(lipgloss.Color("241")).
 			PaddingLeft(1).
 			Render("Select an issue to view details")
-		return lipgloss.JoinVertical(lipgloss.Left, title, empty)
+		return lipgloss.JoinVertical(lipgloss.Left, title, headerSeparator, empty)
 	}
 
 	t := m.task
 
 	contentWidth := m.width - 2 // PaddingLeft(1) + right margin
+
+	header := titleStyle.Render("Issue Detail")
 
 	titleText := fmt.Sprintf("Issue #%d: %s", t.Issue.Number, t.Issue.Title)
 	if runewidth.StringWidth(titleText) > contentWidth {
@@ -179,7 +184,7 @@ func (m IssueDetail) View() string {
 	statusLine := lipgloss.NewStyle().PaddingLeft(1).
 		Render(fmt.Sprintf("Status: %s", statusStyle.Render(t.Status.String())))
 
-	parts := []string{title, statusLine}
+	parts := []string{header, headerSeparator, title, statusLine}
 
 	if t.Branch != "" {
 		branchText := fmt.Sprintf("Branch: %s", t.Branch)
@@ -238,8 +243,7 @@ func (m IssueDetail) View() string {
 		parts = append(parts, errLine)
 	}
 
-	separatorStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("236"))
-	separator := separatorStyle.Render(strings.Repeat("─", m.width-2))
+	separator := separatorStyle.Render(strings.Repeat("─", m.width))
 	parts = append(parts, separator)
 
 	descLabel := lipgloss.NewStyle().PaddingLeft(1).

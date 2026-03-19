@@ -144,10 +144,10 @@ func (m TaskDetail) View() string {
 		Foreground(lipgloss.Color("170")).
 		PaddingLeft(1)
 
-	title := titleStyle.Render("Claude Log")
+	title := titleStyle.Render("Task Log")
 
 	separatorStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("236"))
-	separator := separatorStyle.Render(strings.Repeat("─", m.width-2))
+	separator := separatorStyle.Render(strings.Repeat("─", m.width))
 
 	if m.task == nil {
 		empty := lipgloss.NewStyle().
