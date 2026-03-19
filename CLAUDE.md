@@ -1,67 +1,71 @@
 # CCPilot
 
-GitHub Issue を自動的に処理する CLI ツール。GitHub の Issue を監視し、Claude Code を使って自動的に実装・PR 作成まで行う。
+A CLI tool that automatically processes GitHub Issues. It monitors GitHub Issues and uses Claude Code to automatically implement solutions and create PRs.
 
-## プロジェクト構成
+## Project Stack
 
-- **言語:** Go 1.26.1
-- **モジュール:** `github.com/kironono/ccpilot`
-- **主要な依存:** bubbletea (TUI), bubbles (UIコンポーネント), lipgloss (スタイリング)
-- **外部CLI依存:** `gh` (GitHub CLI), `claude` (Claude Code CLI)
+- **Language:** Go 1.26.1
+- **Module:** `github.com/kironono/ccpilot`
+- **Main dependencies:** bubbletea (TUI), bubbles (UI components), lipgloss (styling), go-runewidth (character width calculation)
+- **External CLI dependencies:** `gh` (GitHub CLI), `claude` (Claude Code CLI)
 
-## ディレクトリ構成
+## Directory Structure
 
 ```
-main.go                        # エントリーポイント (前提条件チェック、設定読み込み、TUI起動)
+main.go                        # Entry point (prerequisite checks, config loading, TUI startup)
 internal/
-  config/config.go             # CLI フラグと設定の読み込み
-  claude/                      # Claude Code CLI の実行とストリーム処理
-    claude.go                  # Runner: claude CLI をプロンプト付きで実行
-    stream.go                  # JSON ストリームイベントの抽出・整形
-    types.go                   # データ構造定義
-  github/                      # GitHub API (gh CLI 経由)
-    github.go                  # Issue 取得、PR 作成
-    types.go                   # Issue/PR のデータ構造
-  git/git.go                   # Git 操作 (worktree 作成/削除、commit、push)
-  task/types.go                # タスクの状態管理 (Pending → Running → Completed/Failed)
-  ui/                          # BubbleTea ベースのターミナル UI
-    app.go                     # メインの Model (Init/Update/View)
-    keys.go                    # キーバインド定義
-    messages.go                # BubbleTea メッセージ型
-    styles.go                  # lipgloss スタイル定義
+  config/config.go             # CLI flags and configuration loading
+  claude/                      # Claude Code CLI execution and stream processing
+    claude.go                  # Runner: execute claude CLI with prompts
+    stream.go                  # JSON stream event extraction and formatting
+    types.go                   # Data structure definitions
+  github/                      # GitHub API (via gh CLI)
+    github.go                  # Issue fetching, PR creation
+    types.go                   # Issue/PR data structures
+  git/git.go                   # Git operations (worktree create/remove, commit, push)
+  task/types.go                # Task state management (Pending -> Running -> Completed/Failed)
+  ui/                          # BubbleTea-based terminal UI
+    app.go                     # Main Model (Init/Update/View)
+    keys.go                    # Key binding definitions
+    messages.go                # BubbleTea message types
+    styles.go                  # lipgloss style definitions
     components/
-      issuelist.go             # Issue 一覧サイドバー
-      taskdetail.go            # タスク詳細・ログパネル
+      colors.go                # Shared color constants for UI components
+      issuedetail.go           # Issue detail display panel
+      issuetable.go            # Issue list table
+      scrollbar.go             # Scrollbar component
+      submenu.go               # Submenu component
+      taskdetail.go            # Task detail and log panel
 ```
 
-## ビルドと実行
+## Build and Run
 
 ```bash
-# ビルド
+# Build
 go build -o ccpilot .
 
-# 実行 (GitHub リポジトリ内で)
+# Run (inside a GitHub repository)
 ./ccpilot
 ./ccpilot -interval 30s -label "ai-ready" -concurrency 2
 ```
 
-## 前提条件
+## Prerequisites
 
-- `gh` CLI がインストール・認証済みであること
-- `claude` CLI (Claude Code) がインストールされていること
+- `gh` CLI must be installed and authenticated
+- `claude` CLI (Claude Code) must be installed
 
-## 動作フロー
+## Workflow
 
-1. `gh` と `claude` の存在確認
-2. Git リポジトリのルートと GitHub リポジトリ名を自動検出
-3. 指定ラベル (デフォルト: `ai-ready`) の Issue を定期ポーリング
-4. 新しい Issue ごとに git worktree を作成 (ブランチ: `ai/issue-{番号}`)
-5. Claude Code CLI でIssueの実装を実行
-6. 変更をコミット・プッシュし、PR を作成
-7. TUI でリアルタイム進捗を表示
+1. Verify `gh` and `claude` are available
+2. Auto-detect git repository root and GitHub repository name
+3. Periodically poll for Issues with the specified label (default: `ai-ready`)
+4. Create a git worktree for each new Issue (branch: `ai/issue-{number}`)
+5. Run Claude Code CLI to implement the Issue
+6. Commit, push changes, and create a PR
+7. Display real-time progress in TUI
 
-## コーディング規約
+## Coding Conventions
 
-- エラーは `fmt.Errorf` でラップして返す
-- 外部コマンドの実行は `os/exec` を使用
-- UI のメッセージングは BubbleTea の Cmd パターンに従う
+- Wrap and return errors with `fmt.Errorf`
+- Use `os/exec` for external command execution
+- Follow BubbleTea's Cmd pattern for UI messaging
