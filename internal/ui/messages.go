@@ -63,3 +63,5 @@ type submenuActionMsg struct {
 type openBrowserMsg struct {
 	err error
 }
+
+type fetchDoneDisplayMsg struct{}

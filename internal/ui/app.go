@@ -40,10 +40,12 @@ type Model struct {
 	submenuTargetTask *task.Task
 	width      int
 	height     int
-	lastErr    error
-	lastPoll   time.Time
-	quitting   bool
-	showHelp   bool
+	lastErr     error
+	lastPoll    time.Time
+	fetching    bool
+	fetchDoneAt time.Time
+	quitting    bool
+	showHelp    bool
 
 	cancelFuncs  map[int]context.CancelFunc
 	claudeEvents map[int]<-chan claude.StreamEvent
@@ -66,6 +68,7 @@ func NewModel(cfg config.Config) Model {
 		taskDetail:   components.NewTaskDetail(),
 		submenu:      components.NewSubmenu(),
 		spinner:      s,
+		fetching:     true,
 		cancelFuncs:  make(map[int]context.CancelFunc),
 		claudeEvents: make(map[int]<-chan claude.StreamEvent),
 		claudeErrors: make(map[int]<-chan error),
@@ -123,6 +126,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.updateLayout()
 
 		case key.Matches(msg, keys.Refresh):
+			m.fetching = true
+			m.lastPoll = time.Now()
 			cmds = append(cmds, fetchIssuesCmd(m.ghClient, m.config.Label))
 
 		case key.Matches(msg, keys.Up):
@@ -185,6 +190,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmds = append(cmds, cmd)
 
 	case tickMsg:
+		if !m.lastPoll.IsZero() && time.Since(m.lastPoll) < m.config.PollInterval-time.Second {
+			remaining := m.config.PollInterval - time.Since(m.lastPoll)
+			cmds = append(cmds, tea.Tick(remaining, func(time.Time) tea.Msg { return tickMsg{} }))
+			break
+		}
+		m.fetching = true
 		m.lastPoll = time.Now()
 		cmds = append(cmds,
 			tea.Tick(m.config.PollInterval, func(time.Time) tea.Msg { return tickMsg{} }),
@@ -192,6 +203,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		)
 
 	case issuesMsg:
+		m.fetching = false
+		m.fetchDoneAt = time.Now()
+		cmds = append(cmds, tea.Tick(time.Second, func(time.Time) tea.Msg { return fetchDoneDisplayMsg{} }))
 		if msg.err != nil {
 			m.lastErr = msg.err
 		} else {
@@ -201,6 +215,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		}
 		m.issueTable.SetTasks(m.tasks)
+
+	case fetchDoneDisplayMsg:
+		m.fetchDoneAt = time.Time{}
 
 	case issuesCheckedMsg:
 		if msg.err != nil {
@@ -522,7 +539,11 @@ func (m Model) viewStatusBar() string {
 	summary := m.issueTable.Summary()
 
 	var pollInfo string
-	if !m.lastPoll.IsZero() {
+	if m.fetching {
+		pollInfo = m.spinner.View() + " Fetching..."
+	} else if !m.fetchDoneAt.IsZero() {
+		pollInfo = "✓ Updated"
+	} else if !m.lastPoll.IsZero() {
 		elapsed := time.Since(m.lastPoll)
 		remaining := m.config.PollInterval - elapsed
 		if remaining < 0 {
