@@ -6,7 +6,7 @@ GitHub Issue を自動的に解決する CLI ツールです。指定したラ�
 
 - [Go](https://golang.org/) 1.26.1 以上
 - [gh](https://cli.github.com/) (GitHub CLI) - 認証済みであること
-- [claude](https://claude.ai/claude-code) (Claude Code CLI)
+- [claude](https://docs.anthropic.com/en/docs/claude-code) (Claude Code CLI)
 
 ## インストール
 
@@ -15,6 +15,8 @@ go build -o ccpilot ./
 ```
 
 ## 使い方
+
+GitHub リポジトリのディレクトリ内で実行します。リポジトリ名やデフォルトブランチは `gh` CLI から自動検出されます。
 
 ```bash
 ./ccpilot [オプション]
@@ -40,29 +42,34 @@ go build -o ccpilot ./
 
 ## 動作の流れ
 
-1. 指定ラベルが付いた GitHub Issue を定期的に取得
-2. Issue ごとに git worktree を `.ccpilot-workspaces/` 配下に作成
-3. Issue の内容をプロンプトとして Claude Code を実行
-4. 変更があればコミット・プッシュし、PR を自動作成
+1. `gh` と `claude` CLI の存在・認証確認
+2. Git リポジトリのルートと GitHub リポジトリ名を自動検出
+3. 指定ラベル (デフォルト: `ai-ready`) の Issue を定期ポーリング
+4. 既にリンク済みの PR がある Issue はスキップ
+5. Issue ごとに `.ccpilot-workspaces/` 配下に git worktree を作成 (ブランチ: `ccpilot/{issue番号}-{slug}-{hash}`)
+6. Claude Code CLI で Issue の実装を実行
+7. 変更があればコミット・プッシュし、PR を自動作成
+8. TUI でリアルタイム進捗を表示
 
 ### タスクのステータス
 
-| ステータス | 説明 |
-|---|---|
-| Pending | 処理待ち |
-| Preparing | worktree を作成中 |
-| Running | Claude Code を実行中 |
-| Committing | 変更をコミット中 |
-| CreatingPR | PR を作成中 |
-| Completed | 完了 |
-| Failed | 失敗 |
+| ステータス | 表示 | 説明 |
+|---|---|---|
+| Pending | `P` | 処理待ち |
+| Preparing | `C` | worktree を作成中 |
+| Running | `R` | Claude Code を実行中 |
+| Committing | `M` | 変更をコミット中 |
+| CreatingPR | `PR` | PR を作成中 |
+| Completed | `OK` | 完了 |
+| Failed | `!` | 失敗 |
+| Skipped | `S` | PR が既に存在するためスキップ |
 
 ## TUI
 
 実行中はターミナル UI が表示されます。
 
 - **左ペイン**: Issue 一覧とステータス
-- **右ペイン**: 選択中タスクの実行ログ
+- **右ペイン**: 選択中タスクの詳細情報と実行ログ
 
 ### キーバインド
 
@@ -70,6 +77,12 @@ go build -o ccpilot ./
 |---|---|
 | `↑` / `k` | カーソルを上に移動 |
 | `↓` / `j` | カーソルを下に移動 |
+| `Tab` | ペインの切り替え (Issue一覧 ↔ タスク詳細) |
+| `Enter` | Issue を選択 |
+| `r` | Issue を手動で再取得 |
+| `PgUp` | ログを上にスクロール |
+| `PgDn` | ログを下にスクロール |
+| `?` | ヘルプの表示/非表示 |
 | `q` / `Ctrl+C` | 終了 |
 
 ## ライセンス
