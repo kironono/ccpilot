@@ -54,3 +54,12 @@ type pushCompleteMsg struct {
 	issueNumber int
 	err         error
 }
+
+type submenuActionMsg struct {
+	action      string
+	issueNumber int
+}
+
+type openBrowserMsg struct {
+	err error
+}

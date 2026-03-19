@@ -65,6 +65,4 @@ var (
 				Foreground(lipgloss.Color("252")).
 				Background(lipgloss.Color("237"))
 
-	separatorStyle = lipgloss.NewStyle().
-			Foreground(lipgloss.Color("236"))
 )

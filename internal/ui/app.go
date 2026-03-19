@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -32,9 +33,11 @@ type Model struct {
 	issueTable  components.IssueTable
 	issueDetail components.IssueDetail
 	taskDetail  components.TaskDetail
+	submenu     components.Submenu
 	spinner     spinner.Model
 
-	activePane int // 0: table, 1: issue detail, 2: claude log
+	activePane        int // 0: table, 1: issue detail, 2: claude log
+	submenuTargetTask *task.Task
 	width      int
 	height     int
 	lastErr    error
@@ -61,6 +64,7 @@ func NewModel(cfg config.Config) Model {
 		issueTable:   components.NewIssueTable(),
 		issueDetail:  components.NewIssueDetail(),
 		taskDetail:   components.NewTaskDetail(),
+		submenu:      components.NewSubmenu(),
 		spinner:      s,
 		cancelFuncs:  make(map[int]context.CancelFunc),
 		claudeEvents: make(map[int]<-chan claude.StreamEvent),
@@ -81,6 +85,28 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	switch msg := msg.(type) {
 	case tea.KeyMsg:
+		// When submenu is visible, handle submenu-specific keys
+		if m.submenu.IsVisible() {
+			switch {
+			case key.Matches(msg, keys.Up):
+				m.submenu.MoveUp()
+			case key.Matches(msg, keys.Down):
+				m.submenu.MoveDown()
+			case key.Matches(msg, keys.Enter):
+				item := m.submenu.Selected()
+				targetTask := m.submenuTargetTask
+				m.submenu.Hide()
+				m.submenuTargetTask = nil
+				if targetTask != nil {
+					cmds = append(cmds, m.execSubmenuAction(item.Action, targetTask))
+				}
+			case key.Matches(msg, keys.Escape), key.Matches(msg, keys.Quit):
+				m.submenu.Hide()
+				m.submenuTargetTask = nil
+			}
+			return m, tea.Batch(cmds...)
+		}
+
 		switch {
 		case key.Matches(msg, keys.Quit):
 			m.quitting = true
@@ -139,10 +165,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 		case key.Matches(msg, keys.Enter):
 			if m.activePane == 0 {
-				idx := m.issueTable.Select()
-				if idx >= 0 && idx < len(m.tasks) {
-					m.issueDetail.SetTask(m.tasks[idx])
-					m.taskDetail.SetTask(m.tasks[idx])
+				if t := m.issueTable.TaskAtCursor(); t != nil {
+					m.submenuTargetTask = t
+					m.submenu.Show([]components.MenuItem{
+						{Label: "ブラウザで開く", Action: "open_browser"},
+					})
 				}
 			}
 		}
@@ -294,6 +321,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.issueTable.SetTasks(m.tasks)
 		cmds = append(cmds, m.startNextPending()...)
 
+	case openBrowserMsg:
+		if msg.err != nil {
+			m.lastErr = msg.err
+		}
+
 	case taskStatusMsg:
 		t := m.findTask(msg.issueNumber)
 		if t != nil {
@@ -309,6 +341,19 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 
 	return m, tea.Batch(cmds...)
+}
+
+func (m *Model) execSubmenuAction(action string, t *task.Task) tea.Cmd {
+	switch action {
+	case "open_browser":
+		repo := m.config.Repo
+		number := t.Issue.Number
+		return func() tea.Msg {
+			err := exec.Command("gh", "issue", "view", fmt.Sprintf("%d", number), "--web", "-R", repo).Run()
+			return openBrowserMsg{err: err}
+		}
+	}
+	return nil
 }
 
 func (m *Model) syncDetailPanes() {
@@ -377,8 +422,16 @@ func (m Model) View() string {
 		tablePane = paneStyle.Width(m.width - 2).Height(tableHeight - 2).Render(tableContent)
 	}
 
-	// Horizontal separator
-	sep := separatorStyle.Width(m.width).Render(strings.Repeat("─", m.width))
+	// Overlay submenu on table pane
+	if m.submenu.IsVisible() {
+		submenuView := m.submenu.View()
+		tablePane = lipgloss.Place(
+			lipgloss.Width(tablePane), lipgloss.Height(tablePane),
+			lipgloss.Center, lipgloss.Center,
+			submenuView,
+			lipgloss.WithWhitespaceChars(" "),
+		)
+	}
 
 	// Render bottom left (issue detail)
 	leftContent := m.issueDetail.View()
@@ -400,7 +453,7 @@ func (m Model) View() string {
 
 	bottomArea := lipgloss.JoinHorizontal(lipgloss.Top, leftPane, rightPane)
 
-	parts := []string{header, tablePane, sep, bottomArea, statusBar}
+	parts := []string{header, tablePane, bottomArea, statusBar}
 	if help != "" {
 		parts = append(parts, help)
 	}
@@ -486,7 +539,7 @@ func (m Model) viewStatusBar() string {
 }
 
 func (m Model) viewHelp() string {
-	help := "↑/↓: navigate | tab: switch pane | r: refresh | enter: select | pgup/pgdn: scroll | q: quit | ?: toggle help"
+	help := "↑/↓: navigate | tab: switch pane | r: refresh | enter: actions | esc: close | pgup/pgdn: scroll | q: quit | ?: toggle help"
 	return helpStyle.Render(help)
 }
 

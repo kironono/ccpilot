@@ -7,6 +7,7 @@ type keyMap struct {
 	Down     key.Binding
 	Tab      key.Binding
 	Enter    key.Binding
+	Escape   key.Binding
 	Refresh  key.Binding
 	Quit     key.Binding
 	Help     key.Binding
@@ -29,7 +30,11 @@ var keys = keyMap{
 	),
 	Enter: key.NewBinding(
 		key.WithKeys("enter"),
-		key.WithHelp("enter", "select"),
+		key.WithHelp("enter", "actions"),
+	),
+	Escape: key.NewBinding(
+		key.WithKeys("esc"),
+		key.WithHelp("esc", "close"),
 	),
 	Refresh: key.NewBinding(
 		key.WithKeys("r"),
