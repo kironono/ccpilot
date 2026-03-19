@@ -1,68 +1,70 @@
 package ui
 
-import "github.com/charmbracelet/lipgloss"
+import (
+	"github.com/charmbracelet/lipgloss"
+	"github.com/kironono/ccpilot/internal/ui/components"
+)
 
 var (
 	titleStyle = lipgloss.NewStyle().
 			Bold(true).
-			Foreground(lipgloss.Color("170")).
+			Foreground(components.ColorTitle).
 			PaddingLeft(1)
 
 	headerStyle = lipgloss.NewStyle().
 			Bold(true).
-			Background(lipgloss.Color("62")).
-			Foreground(lipgloss.Color("230")).
+			Background(components.ColorAccent).
+			Foreground(components.ColorHeaderFg).
 			PaddingLeft(1).
 			PaddingRight(1)
 
 	statusBarStyle = lipgloss.NewStyle().
-			Background(lipgloss.Color("236")).
-			Foreground(lipgloss.Color("252")).
+			Background(components.ColorSeparator).
+			Foreground(components.ColorText).
 			PaddingLeft(1).
 			PaddingRight(1)
 
 	paneStyle = lipgloss.NewStyle().
 			Border(lipgloss.RoundedBorder()).
-			BorderForeground(lipgloss.Color("62"))
+			BorderForeground(components.ColorAccent)
 
 	activePaneStyle = lipgloss.NewStyle().
 			Border(lipgloss.RoundedBorder()).
-			BorderForeground(lipgloss.Color("170"))
+			BorderForeground(components.ColorTitle)
 
 	issueNumberStyle = lipgloss.NewStyle().
-				Foreground(lipgloss.Color("33")).
+				Foreground(components.ColorLink).
 				Bold(true)
 
 	statusPending = lipgloss.NewStyle().
-			Foreground(lipgloss.Color("244"))
+			Foreground(components.ColorMuted)
 
 	statusRunning = lipgloss.NewStyle().
-			Foreground(lipgloss.Color("214")).
+			Foreground(components.ColorWarning).
 			Bold(true)
 
 	statusCompleted = lipgloss.NewStyle().
-			Foreground(lipgloss.Color("42"))
+			Foreground(components.ColorSuccess)
 
 	statusFailed = lipgloss.NewStyle().
-			Foreground(lipgloss.Color("196")).
+			Foreground(components.ColorError).
 			Bold(true)
 
 	logTextStyle = lipgloss.NewStyle().
-			Foreground(lipgloss.Color("252"))
+			Foreground(components.ColorText)
 
 	logToolStyle = lipgloss.NewStyle().
-			Foreground(lipgloss.Color("33"))
+			Foreground(components.ColorLink)
 
 	logSystemStyle = lipgloss.NewStyle().
-			Foreground(lipgloss.Color("244")).
+			Foreground(components.ColorMuted).
 			Italic(true)
 
 	helpStyle = lipgloss.NewStyle().
-			Foreground(lipgloss.Color("241"))
+			Foreground(components.ColorDimmed)
 
 	tableHeaderStyle = lipgloss.NewStyle().
 				Bold(true).
-				Foreground(lipgloss.Color("252")).
-				Background(lipgloss.Color("237"))
-
+				Foreground(components.ColorText).
+				Background(components.ColorTableHeader)
 )

@@ -153,16 +153,16 @@ func (m IssueDetail) View() string {
 
 	titleStyle := lipgloss.NewStyle().
 		Bold(true).
-		Foreground(lipgloss.Color("170")).
+		Foreground(ColorTitle).
 		PaddingLeft(1)
 
-	separatorStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("236"))
+	separatorStyle := lipgloss.NewStyle().Foreground(ColorSeparator)
 	headerSeparator := separatorStyle.Render(strings.Repeat("─", m.width))
 
 	if m.task == nil {
 		title := titleStyle.Render("Issue Detail")
 		empty := lipgloss.NewStyle().
-			Foreground(lipgloss.Color("241")).
+			Foreground(ColorDimmed).
 			PaddingLeft(1).
 			Render("Select an issue to view details")
 		return lipgloss.JoinVertical(lipgloss.Left, title, headerSeparator, empty)
@@ -192,7 +192,7 @@ func (m IssueDetail) View() string {
 			branchText = runewidth.Truncate(branchText, contentWidth-3, "...")
 		}
 		branchLine := lipgloss.NewStyle().PaddingLeft(1).
-			Foreground(lipgloss.Color("33")).
+			Foreground(ColorLink).
 			Render(branchText)
 		parts = append(parts, branchLine)
 	}
@@ -207,7 +207,7 @@ func (m IssueDetail) View() string {
 			labelsText = runewidth.Truncate(labelsText, contentWidth-3, "...")
 		}
 		labelsLine := lipgloss.NewStyle().PaddingLeft(1).
-			Foreground(lipgloss.Color("214")).
+			Foreground(ColorWarning).
 			Render(labelsText)
 		parts = append(parts, labelsLine)
 	}
@@ -218,7 +218,7 @@ func (m IssueDetail) View() string {
 			url = runewidth.Truncate(url, contentWidth-3, "...")
 		}
 		urlLine := lipgloss.NewStyle().PaddingLeft(1).
-			Foreground(lipgloss.Color("33")).
+			Foreground(ColorLink).
 			Render(url)
 		parts = append(parts, urlLine)
 	}
@@ -229,7 +229,7 @@ func (m IssueDetail) View() string {
 			prText = runewidth.Truncate(prText, contentWidth-3, "...")
 		}
 		prLine := lipgloss.NewStyle().PaddingLeft(1).
-			Foreground(lipgloss.Color("42")).
+			Foreground(ColorSuccess).
 			Render(prText)
 		parts = append(parts, prLine)
 	} else if t.Error != nil {
@@ -238,7 +238,7 @@ func (m IssueDetail) View() string {
 			errText = runewidth.Truncate(errText, contentWidth-3, "...")
 		}
 		errLine := lipgloss.NewStyle().PaddingLeft(1).
-			Foreground(lipgloss.Color("196")).
+			Foreground(ColorError).
 			Render(errText)
 		parts = append(parts, errLine)
 	}
@@ -248,7 +248,7 @@ func (m IssueDetail) View() string {
 
 	descLabel := lipgloss.NewStyle().PaddingLeft(1).
 		Bold(true).
-		Foreground(lipgloss.Color("252")).
+		Foreground(ColorText).
 		Render("Description:")
 	parts = append(parts, descLabel)
 
@@ -269,7 +269,7 @@ func (m IssueDetail) View() string {
 	} else {
 		bodyLines = append(bodyLines, lipgloss.NewStyle().
 			PaddingLeft(1).
-			Foreground(lipgloss.Color("241")).
+			Foreground(ColorDimmed).
 			Render("(no description)"))
 	}
 

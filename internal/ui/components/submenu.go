@@ -71,17 +71,17 @@ func (m *Submenu) Selected() MenuItem {
 var (
 	submenuStyle = lipgloss.NewStyle().
 			Border(lipgloss.RoundedBorder()).
-			BorderForeground(lipgloss.Color("170")).
-			Background(lipgloss.Color("235")).
+			BorderForeground(ColorTitle).
+			Background(ColorSurface).
 			Padding(0, 1)
 
 	submenuItemStyle = lipgloss.NewStyle().
-				Foreground(lipgloss.Color("252")).
-				Background(lipgloss.Color("235"))
+				Foreground(ColorText).
+				Background(ColorSurface)
 
 	submenuCursorStyle = lipgloss.NewStyle().
-				Foreground(lipgloss.Color("230")).
-				Background(lipgloss.Color("62")).
+				Foreground(ColorHeaderFg).
+				Background(ColorAccent).
 				Bold(true)
 )
 

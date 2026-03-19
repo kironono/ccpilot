@@ -7,8 +7,8 @@ import (
 )
 
 var (
-	scrollThumbStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("252"))
-	scrollTrackStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("238"))
+	scrollThumbStyle = lipgloss.NewStyle().Foreground(ColorText)
+	scrollTrackStyle = lipgloss.NewStyle().Foreground(ColorScrollTrack)
 )
 
 // RenderScrollbar returns a column of scrollbar characters (height lines).

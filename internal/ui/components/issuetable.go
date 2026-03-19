@@ -137,8 +137,8 @@ func (m IssueTable) View() string {
 
 	headerStyle := lipgloss.NewStyle().
 		Bold(true).
-		Foreground(lipgloss.Color("252")).
-		Background(lipgloss.Color("237"))
+		Foreground(ColorText).
+		Background(ColorTableHeader)
 
 	header := headerStyle.Width(m.width).Render(
 		fmt.Sprintf(" %-*s %-*s %-*s %-*s %-*s",
@@ -149,7 +149,7 @@ func (m IssueTable) View() string {
 			createdOnWidth, "Created on"))
 
 	separatorStyle := lipgloss.NewStyle().
-		Foreground(lipgloss.Color("236"))
+		Foreground(ColorSeparator)
 	separator := separatorStyle.Render(strings.Repeat("─", m.width))
 
 	visibleRows := m.dataRows()
@@ -157,7 +157,7 @@ func (m IssueTable) View() string {
 
 	if len(m.tasks) == 0 {
 		empty := lipgloss.NewStyle().
-			Foreground(lipgloss.Color("241")).
+			Foreground(ColorDimmed).
 			PaddingLeft(1).
 			Render("No issues found")
 		rows = append(rows, empty)
@@ -185,22 +185,22 @@ func statusStyleForTask(s task.Status) lipgloss.Style {
 	switch s {
 	case task.Running, task.Preparing, task.Committing, task.CreatingPR:
 		return lipgloss.NewStyle().
-			Foreground(lipgloss.Color("214")).
+			Foreground(ColorWarning).
 			Bold(true)
 	case task.Completed:
 		return lipgloss.NewStyle().
-			Foreground(lipgloss.Color("42"))
+			Foreground(ColorSuccess)
 	case task.Failed:
 		return lipgloss.NewStyle().
-			Foreground(lipgloss.Color("196")).
+			Foreground(ColorError).
 			Bold(true)
 	case task.Skipped:
 		return lipgloss.NewStyle().
-			Foreground(lipgloss.Color("241")).
+			Foreground(ColorDimmed).
 			Italic(true)
 	default:
 		return lipgloss.NewStyle().
-			Foreground(lipgloss.Color("244"))
+			Foreground(ColorMuted)
 	}
 }
 
@@ -208,9 +208,9 @@ func (m IssueTable) renderRow(t *task.Task, idx, statusWidth, issueWidth, titleW
 	// Determine row background color
 	var rowBg lipgloss.TerminalColor
 	if idx == m.cursor {
-		rowBg = lipgloss.Color("237")
+		rowBg = ColorTableHeader
 	} else if idx == m.selected {
-		rowBg = lipgloss.Color("235")
+		rowBg = ColorSurface
 	}
 
 	statusStyle := statusStyleForTask(t.Status)
@@ -221,7 +221,7 @@ func (m IssueTable) renderRow(t *task.Task, idx, statusWidth, issueWidth, titleW
 
 	issue := fmt.Sprintf("#%d", t.Issue.Number)
 	issueStyle := lipgloss.NewStyle().
-		Foreground(lipgloss.Color("33")).
+		Foreground(ColorLink).
 		Bold(true)
 	if rowBg != nil {
 		issueStyle = issueStyle.Background(rowBg)

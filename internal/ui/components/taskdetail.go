@@ -11,17 +11,17 @@ import (
 
 var (
 	logStyleText = lipgloss.NewStyle().
-			Foreground(lipgloss.Color("252"))
+			Foreground(ColorText)
 
 	logStyleToolUse = lipgloss.NewStyle().
-			Foreground(lipgloss.Color("33"))
+			Foreground(ColorLink)
 
 	logStyleSystem = lipgloss.NewStyle().
-			Foreground(lipgloss.Color("244")).
+			Foreground(ColorMuted).
 			Italic(true)
 
 	logStyleResult = lipgloss.NewStyle().
-			Foreground(lipgloss.Color("42"))
+			Foreground(ColorSuccess)
 )
 
 type TaskDetail struct {
@@ -141,17 +141,17 @@ func (m TaskDetail) View() string {
 
 	titleStyle := lipgloss.NewStyle().
 		Bold(true).
-		Foreground(lipgloss.Color("170")).
+		Foreground(ColorTitle).
 		PaddingLeft(1)
 
 	title := titleStyle.Render("Task Log")
 
-	separatorStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("236"))
+	separatorStyle := lipgloss.NewStyle().Foreground(ColorSeparator)
 	separator := separatorStyle.Render(strings.Repeat("─", m.width))
 
 	if m.task == nil {
 		empty := lipgloss.NewStyle().
-			Foreground(lipgloss.Color("241")).
+			Foreground(ColorDimmed).
 			PaddingLeft(1).
 			Render("Select an issue to view log")
 		return lipgloss.JoinVertical(lipgloss.Left, title, separator, empty)
