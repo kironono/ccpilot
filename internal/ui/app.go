@@ -531,7 +531,7 @@ func (m Model) viewHeader() string {
 		indicator = m.spinner.View() + " "
 	}
 
-	title := fmt.Sprintf("%sccpilot - monitoring %s", indicator, m.config.Repo)
+	title := fmt.Sprintf("%sccpilot - %s (%s)", indicator, m.config.Repo, m.config.DefaultBranch)
 	return headerStyle.Width(m.width).Render(title)
 }
 
