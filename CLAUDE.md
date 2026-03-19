@@ -23,7 +23,7 @@ internal/
     github.go                  # Issue 取得、PR 作成
     types.go                   # Issue/PR のデータ構造
   git/git.go                   # Git 操作 (worktree 作成/削除、commit、push)
-  task/types.go                # タスクの状態管理 (Pending → Running → Completed/Failed)
+  task/types.go                # タスクの状態管理 (Pending → Preparing → Running → Committing → CreatingPR → Completed/Failed/Skipped)
   ui/                          # BubbleTea ベースのターミナル UI
     app.go                     # メインの Model (Init/Update/View)
     keys.go                    # キーバインド定義
@@ -33,6 +33,14 @@ internal/
       issuelist.go             # Issue 一覧サイドバー
       taskdetail.go            # タスク詳細・ログパネル
 ```
+
+## CLI フラグ
+
+| フラグ | デフォルト | 説明 |
+|--------|------------|------|
+| `-interval` | `60s` | Issue ポーリング間隔 |
+| `-label` | `ai-ready` | 監視対象の GitHub ラベル |
+| `-concurrency` | `1` | 最大同時実行タスク数 |
 
 ## ビルドと実行
 
@@ -52,13 +60,14 @@ go build -o ccpilot .
 
 ## 動作フロー
 
-1. `gh` と `claude` の存在確認
-2. Git リポジトリのルートと GitHub リポジトリ名を自動検出
+1. `gh` と `claude` の存在確認 (`gh auth status` による認証確認を含む)
+2. Git リポジトリのルート、GitHub リポジトリ名、デフォルトブランチを自動検出
 3. 指定ラベル (デフォルト: `ai-ready`) の Issue を定期ポーリング
-4. 新しい Issue ごとに git worktree を作成 (ブランチ: `ai/issue-{番号}`)
-5. Claude Code CLI でIssueの実装を実行
-6. 変更をコミット・プッシュし、PR を作成
-7. TUI でリアルタイム進捗を表示
+4. 新しい Issue に対してリンク済み PR の有無を確認 (既にPRがある場合はスキップ)
+5. Issue ごとに git worktree を作成 (ブランチ: `ccpilot/{番号}-{slug}-{ランダムhex}`)
+6. Claude Code CLI で Issue の実装を実行 (許可ツール: Read, Edit, Write, Bash)
+7. 変更があればコミット・プッシュし、PR を作成
+8. TUI でリアルタイム進捗を表示 (左ペイン: Issue一覧、右ペイン: 実行ログ)
 
 ## コーディング規約
 
