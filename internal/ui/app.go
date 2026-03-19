@@ -223,6 +223,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if len(msg.issues) > 0 || len(msg.withPRIssues) > 0 {
 			m.issueTable.SetTasks(m.tasks)
+			if m.issueTable.SelectedIndex() == -1 && len(m.tasks) > 0 {
+				m.issueTable.Select()
+				m.syncDetailPanes()
+			}
 		}
 
 	case worktreeReadyMsg:
@@ -616,8 +620,7 @@ func (m *Model) enqueueTask(issue github.Issue) []tea.Cmd {
 
 	if m.issueTable.SelectedIndex() == -1 {
 		m.issueTable.Select()
-		m.issueDetail.SetTask(m.tasks[0])
-		m.taskDetail.SetTask(m.tasks[0])
+		m.syncDetailPanes()
 	}
 
 	return cmds
