@@ -3,6 +3,7 @@ package task
 import (
 	"time"
 
+	"github.com/kironono/ccpilot/internal/claude"
 	"github.com/kironono/ccpilot/internal/github"
 )
 
@@ -16,6 +17,7 @@ const (
 	CreatingPR
 	Completed
 	Failed
+	Skipped // PR作成済みのためスキップ
 )
 
 func (s Status) String() string {
@@ -34,6 +36,8 @@ func (s Status) String() string {
 		return "Completed"
 	case Failed:
 		return "Failed"
+	case Skipped:
+		return "Skipped"
 	default:
 		return "Unknown"
 	}
@@ -55,6 +59,8 @@ func (s Status) Short() string {
 		return "OK"
 	case Failed:
 		return "!"
+	case Skipped:
+		return "S"
 	default:
 		return "?"
 	}
@@ -65,7 +71,7 @@ type Task struct {
 	Status      Status
 	Branch      string
 	WorkDir     string
-	Log         []string
+	Log         []claude.LogLine
 	Error       error
 	PRURL       string
 	StartedAt   time.Time

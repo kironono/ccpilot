@@ -176,6 +176,10 @@ func statusStyleForTask(s task.Status) lipgloss.Style {
 		return lipgloss.NewStyle().
 			Foreground(lipgloss.Color("196")).
 			Bold(true)
+	case task.Skipped:
+		return lipgloss.NewStyle().
+			Foreground(lipgloss.Color("241")).
+			Italic(true)
 	default:
 		return lipgloss.NewStyle().
 			Foreground(lipgloss.Color("244"))
@@ -210,6 +214,9 @@ func (m IssueList) Summary() string {
 	}
 	if n := counts[task.Failed]; n > 0 {
 		parts = append(parts, fmt.Sprintf("%d failed", n))
+	}
+	if n := counts[task.Skipped]; n > 0 {
+		parts = append(parts, fmt.Sprintf("%d skipped", n))
 	}
 	return strings.Join(parts, " | ")
 }

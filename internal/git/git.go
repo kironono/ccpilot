@@ -50,6 +50,16 @@ func CommitAll(ctx context.Context, workDir, message string) error {
 	return nil
 }
 
+func HasCommitsAhead(ctx context.Context, workDir, base string) (bool, error) {
+	cmd := exec.CommandContext(ctx, "git", "log", base+"..HEAD", "--oneline")
+	cmd.Dir = workDir
+	output, err := cmd.Output()
+	if err != nil {
+		return false, fmt.Errorf("git log failed: %w", err)
+	}
+	return strings.TrimSpace(string(output)) != "", nil
+}
+
 func Push(ctx context.Context, workDir, branch string) error {
 	cmd := exec.CommandContext(ctx, "git", "push", "origin", branch)
 	cmd.Dir = workDir

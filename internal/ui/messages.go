@@ -36,6 +36,14 @@ type prCreatedMsg struct {
 	err         error
 }
 
+type issuesCheckedMsg struct {
+	issues       []github.Issue // PRなし → タスク作成対象
+	withPR       []int          // PRあり → processed に入れる
+	withPRIssues []github.Issue // PRあり → Skippedタスク作成対象
+	candidates   []int          // 全候補（エラー時のロールバック用）
+	err          error
+}
+
 type worktreeReadyMsg struct {
 	issueNumber int
 	workDir     string

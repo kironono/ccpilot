@@ -2,9 +2,12 @@ package ui
 
 import (
 	"context"
+	"crypto/rand"
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strings"
 	"time"
 
 	"github.com/charmbracelet/bubbles/key"
@@ -154,9 +157,35 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.lastErr = msg.err
 		} else {
 			m.lastErr = nil
-			cmds = append(cmds, m.processNewIssues(msg.issues)...)
+			if cmd := m.checkAndFilterIssues(msg.issues); cmd != nil {
+				cmds = append(cmds, cmd)
+			}
 		}
 		m.issueList.SetTasks(m.tasks)
+
+	case issuesCheckedMsg:
+		if msg.err != nil {
+			m.lastErr = msg.err
+			for _, num := range msg.candidates {
+				delete(m.processed, num)
+			}
+			break
+		}
+		for _, num := range msg.withPR {
+			m.processed[num] = struct{}{}
+		}
+		// PR付きIssueをSkippedタスクとして追加
+		for _, issue := range msg.withPRIssues {
+			t := task.NewTask(issue)
+			t.Status = task.Skipped
+			m.tasks = append(m.tasks, t)
+		}
+		for _, issue := range msg.issues {
+			cmds = append(cmds, m.enqueueTask(issue)...)
+		}
+		if len(msg.issues) > 0 || len(msg.withPRIssues) > 0 {
+			m.issueList.SetTasks(m.tasks)
+		}
 
 	case worktreeReadyMsg:
 		t := m.findTask(msg.issueNumber)
@@ -166,14 +195,14 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.err != nil {
 			t.Status = task.Failed
 			t.Error = msg.err
-			t.Log = append(t.Log, fmt.Sprintf("Worktree setup failed: %s", msg.err))
+			t.Log = append(t.Log, claude.LogLine{Text: fmt.Sprintf("Worktree setup failed: %s", msg.err), EventType: "system"})
 			delete(m.processing, msg.issueNumber)
 			m.processed[msg.issueNumber] = struct{}{}
 			cmds = append(cmds, m.startNextPending()...)
 		} else {
 			t.WorkDir = msg.workDir
 			t.Status = task.Running
-			t.Log = append(t.Log, "Starting Claude Code...")
+			t.Log = append(t.Log, claude.LogLine{Text: "Starting Claude Code...", EventType: "system"})
 			cmds = append(cmds, m.runClaude(t))
 		}
 		m.issueList.SetTasks(m.tasks)
@@ -183,10 +212,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if t == nil {
 			break
 		}
-		line, _ := claude.ExtractDisplayText(msg.event)
-		if line != "" {
-			t.Log = append(t.Log, line)
-			m.taskDetail.AppendLog(msg.issueNumber, line)
+		lines := claude.ExtractDisplayLines(msg.event)
+		if len(lines) > 0 {
+			t.Log = append(t.Log, lines...)
+			m.taskDetail.AppendLog(msg.issueNumber)
 		}
 		if ch, ok := m.claudeEvents[msg.issueNumber]; ok {
 			cmds = append(cmds, listenClaudeCmd(msg.issueNumber, ch, m.claudeErrors[msg.issueNumber]))
@@ -202,14 +231,14 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.err != nil {
 			t.Status = task.Failed
 			t.Error = msg.err
-			t.Log = append(t.Log, fmt.Sprintf("Claude failed: %s", msg.err))
+			t.Log = append(t.Log, claude.LogLine{Text: fmt.Sprintf("Claude failed: %s", msg.err), EventType: "system"})
 			delete(m.processing, msg.issueNumber)
 			m.processed[msg.issueNumber] = struct{}{}
 			delete(m.cancelFuncs, msg.issueNumber)
 			cmds = append(cmds, m.startNextPending()...)
 		} else {
 			t.Status = task.Committing
-			t.Log = append(t.Log, "Claude done. Checking for uncommitted changes...")
+			t.Log = append(t.Log, claude.LogLine{Text: "Claude done. Checking for uncommitted changes...", EventType: "system"})
 			cmds = append(cmds, m.commitAndPush(t))
 		}
 		m.issueList.SetTasks(m.tasks)
@@ -222,13 +251,13 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.err != nil {
 			t.Status = task.Failed
 			t.Error = msg.err
-			t.Log = append(t.Log, fmt.Sprintf("Push failed: %s", msg.err))
+			t.Log = append(t.Log, claude.LogLine{Text: fmt.Sprintf("Push failed: %s", msg.err), EventType: "system"})
 			delete(m.processing, msg.issueNumber)
 			m.processed[msg.issueNumber] = struct{}{}
 			cmds = append(cmds, m.startNextPending()...)
 		} else {
 			t.Status = task.CreatingPR
-			t.Log = append(t.Log, "Creating pull request...")
+			t.Log = append(t.Log, claude.LogLine{Text: "Creating pull request...", EventType: "system"})
 			cmds = append(cmds, m.createPR(t))
 		}
 		m.issueList.SetTasks(m.tasks)
@@ -241,12 +270,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.err != nil {
 			t.Status = task.Failed
 			t.Error = msg.err
-			t.Log = append(t.Log, fmt.Sprintf("PR creation failed: %s", msg.err))
+			t.Log = append(t.Log, claude.LogLine{Text: fmt.Sprintf("PR creation failed: %s", msg.err), EventType: "system"})
 		} else {
 			t.Status = task.Completed
 			t.PRURL = msg.prURL
 			t.CompletedAt = time.Now()
-			t.Log = append(t.Log, fmt.Sprintf("PR created: %s", msg.prURL))
+			t.Log = append(t.Log, claude.LogLine{Text: fmt.Sprintf("PR created: %s", msg.prURL), EventType: "result"})
 		}
 		delete(m.processing, msg.issueNumber)
 		m.processed[msg.issueNumber] = struct{}{}
@@ -262,7 +291,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				t.Error = msg.err
 			}
 			if msg.info != "" {
-				t.Log = append(t.Log, msg.info)
+				t.Log = append(t.Log, claude.LogLine{Text: msg.info, EventType: "system"})
 			}
 			m.issueList.SetTasks(m.tasks)
 		}
@@ -295,7 +324,7 @@ func (m Model) View() string {
 		mainHeight = 3
 	}
 
-	leftWidth := m.width * 2 / 5
+	leftWidth := m.width * 3 / 10
 	if leftWidth < 20 {
 		leftWidth = 20
 	}
@@ -327,7 +356,10 @@ func (m Model) View() string {
 }
 
 func (m *Model) updateLayout() {
-	leftWidth := m.width * 2 / 5
+	leftWidth := m.width * 3 / 10
+	if leftWidth < 20 {
+		leftWidth = 20
+	}
 	rightWidth := m.width - leftWidth
 	mainHeight := m.height - 3
 	m.issueList.SetSize(leftWidth-2, mainHeight-2)
@@ -382,8 +414,8 @@ func (m Model) viewHelp() string {
 	return helpStyle.Render(help)
 }
 
-func (m *Model) processNewIssues(issues []github.Issue) []tea.Cmd {
-	var cmds []tea.Cmd
+func (m *Model) checkAndFilterIssues(issues []github.Issue) tea.Cmd {
+	var candidates []github.Issue
 	for _, issue := range issues {
 		if _, ok := m.processed[issue.Number]; ok {
 			continue
@@ -401,21 +433,60 @@ func (m *Model) processNewIssues(issues []github.Issue) []tea.Cmd {
 		if found {
 			continue
 		}
-
-		t := task.NewTask(issue)
-		m.tasks = append(m.tasks, t)
-
-		runningCount := len(m.processing)
-		if runningCount < m.config.MaxConcurrent {
-			m.processing[issue.Number] = struct{}{}
-			t.Status = task.Preparing
-			t.StartedAt = time.Now()
-			t.Log = append(t.Log, fmt.Sprintf("Starting task for issue #%d: %s", issue.Number, issue.Title))
-			cmds = append(cmds, m.prepareWorktree(t))
-		}
+		candidates = append(candidates, issue)
+	}
+	if len(candidates) == 0 {
+		return nil
 	}
 
-	if len(m.tasks) > 0 && m.issueList.SelectedIndex() == -1 {
+	// 次のポーリングで重複チェックされないよう先にprocessedに登録
+	candidateNums := make([]int, len(candidates))
+	for i, issue := range candidates {
+		candidateNums[i] = issue.Number
+		m.processed[issue.Number] = struct{}{}
+	}
+
+	ghClient := m.ghClient
+	return func() tea.Msg {
+		var passed []github.Issue
+		var withPR []int
+		var withPRIssues []github.Issue
+		for _, issue := range candidates {
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			hasPR, err := ghClient.HasLinkedPullRequests(ctx, issue.Number)
+			cancel()
+			if err != nil {
+				return issuesCheckedMsg{
+					err:        fmt.Errorf("checking issue #%d: %w", issue.Number, err),
+					candidates: candidateNums,
+				}
+			}
+			if hasPR {
+				withPR = append(withPR, issue.Number)
+				withPRIssues = append(withPRIssues, issue)
+			} else {
+				passed = append(passed, issue)
+			}
+		}
+		return issuesCheckedMsg{issues: passed, withPR: withPR, withPRIssues: withPRIssues, candidates: candidateNums}
+	}
+}
+
+func (m *Model) enqueueTask(issue github.Issue) []tea.Cmd {
+	var cmds []tea.Cmd
+
+	t := task.NewTask(issue)
+	m.tasks = append(m.tasks, t)
+
+	if len(m.processing) < m.config.MaxConcurrent {
+		m.processing[issue.Number] = struct{}{}
+		t.Status = task.Preparing
+		t.StartedAt = time.Now()
+		t.Log = append(t.Log, claude.LogLine{Text: fmt.Sprintf("Starting task for issue #%d: %s", issue.Number, issue.Title), EventType: "system"})
+		cmds = append(cmds, m.prepareWorktree(t))
+	}
+
+	if m.issueList.SelectedIndex() == -1 {
 		m.issueList.Select()
 		m.taskDetail.SetTask(m.tasks[0])
 	}
@@ -433,7 +504,7 @@ func (m *Model) startNextPending() []tea.Cmd {
 			m.processing[t.Issue.Number] = struct{}{}
 			t.Status = task.Preparing
 			t.StartedAt = time.Now()
-			t.Log = append(t.Log, fmt.Sprintf("Starting task for issue #%d: %s", t.Issue.Number, t.Issue.Title))
+			t.Log = append(t.Log, claude.LogLine{Text: fmt.Sprintf("Starting task for issue #%d: %s", t.Issue.Number, t.Issue.Title), EventType: "system"})
 			cmds = append(cmds, m.prepareWorktree(t))
 			if len(m.processing) >= m.config.MaxConcurrent {
 				break
@@ -482,7 +553,7 @@ func (m *Model) prepareWorktree(t *task.Task) tea.Cmd {
 		// Clean up existing worktree if present
 		_ = git.WorktreeRemove(ctx, repoDir, workDir)
 
-		branch := fmt.Sprintf("ai/issue-%d", issueNumber)
+		branch := generateBranchName(issueNumber, t.Issue.Title)
 		if err := git.WorktreeAdd(ctx, repoDir, workDir, branch); err != nil {
 			return worktreeReadyMsg{issueNumber: issueNumber, err: err}
 		}
@@ -520,8 +591,8 @@ func listenClaudeCmd(issueNumber int, events <-chan claude.StreamEvent, errCh <-
 						return claudeDoneMsg{issueNumber: issueNumber}
 					}
 				}
-				line, _ := claude.ExtractDisplayText(event)
-				if line != "" {
+				lines := claude.ExtractDisplayLines(event)
+				if len(lines) > 0 {
 					return claudeOutputMsg{issueNumber: issueNumber, event: event}
 				}
 				// Skip non-displayable events and continue reading
@@ -540,6 +611,7 @@ func (m *Model) commitAndPush(t *task.Task) tea.Cmd {
 	workDir := t.WorkDir
 	branch := t.Branch
 	issueTitle := t.Issue.Title
+	defaultBranch := m.config.DefaultBranch
 
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
@@ -557,6 +629,14 @@ func (m *Model) commitAndPush(t *task.Task) tea.Cmd {
 			}
 		}
 
+		hasCommits, err := git.HasCommitsAhead(ctx, workDir, defaultBranch)
+		if err != nil {
+			return pushCompleteMsg{issueNumber: issueNumber, err: err}
+		}
+		if !hasCommits {
+			return pushCompleteMsg{issueNumber: issueNumber, err: fmt.Errorf("no commits to push: branch has no changes compared to %s", defaultBranch)}
+		}
+
 		if err := git.Push(ctx, workDir, branch); err != nil {
 			return pushCompleteMsg{issueNumber: issueNumber, err: err}
 		}
@@ -567,6 +647,7 @@ func (m *Model) commitAndPush(t *task.Task) tea.Cmd {
 
 func (m *Model) createPR(t *task.Task) tea.Cmd {
 	issueNumber := t.Issue.Number
+	base := m.config.DefaultBranch
 	branch := t.Branch
 	title := fmt.Sprintf("feat: %s", t.Issue.Title)
 	body := fmt.Sprintf("Resolves #%d\n\nAutonomously generated by ccpilot using Claude Code.", issueNumber)
@@ -574,7 +655,7 @@ func (m *Model) createPR(t *task.Task) tea.Cmd {
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 1*time.Minute)
 		defer cancel()
-		prURL, err := m.ghClient.CreatePullRequest(ctx, branch, title, body)
+		prURL, err := m.ghClient.CreatePullRequest(ctx, base, branch, title, body)
 		return prCreatedMsg{issueNumber: issueNumber, prURL: prURL, err: err}
 	}
 }
@@ -587,4 +668,22 @@ func (m Model) hasRunningTasks() bool {
 		}
 	}
 	return false
+}
+
+var nonAlphaNum = regexp.MustCompile(`[^a-z0-9]+`)
+
+func generateBranchName(issueNumber int, title string) string {
+	slug := strings.ToLower(title)
+	slug = nonAlphaNum.ReplaceAllString(slug, "-")
+	slug = strings.Trim(slug, "-")
+	if len(slug) > 50 {
+		slug = slug[:50]
+		slug = strings.TrimRight(slug, "-")
+	}
+
+	b := make([]byte, 3)
+	_, _ = rand.Read(b)
+	short := fmt.Sprintf("%x", b)
+
+	return fmt.Sprintf("ccpilot/%d-%s-%s", issueNumber, slug, short)
 }

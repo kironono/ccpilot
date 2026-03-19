@@ -5,7 +5,23 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
+	"github.com/kironono/ccpilot/internal/claude"
 	"github.com/kironono/ccpilot/internal/task"
+)
+
+var (
+	logStyleText = lipgloss.NewStyle().
+			Foreground(lipgloss.Color("252"))
+
+	logStyleToolUse = lipgloss.NewStyle().
+			Foreground(lipgloss.Color("33"))
+
+	logStyleSystem = lipgloss.NewStyle().
+			Foreground(lipgloss.Color("244")).
+			Italic(true)
+
+	logStyleResult = lipgloss.NewStyle().
+			Foreground(lipgloss.Color("42"))
 )
 
 type TaskDetail struct {
@@ -31,7 +47,7 @@ func (m *TaskDetail) SetTask(t *task.Task) {
 	}
 }
 
-func (m *TaskDetail) AppendLog(issueNumber int, line string) {
+func (m *TaskDetail) AppendLog(issueNumber int) {
 	if m.task != nil && m.task.Issue.Number == issueNumber {
 		m.scrollToBottom()
 	}
@@ -88,8 +104,25 @@ func (m *TaskDetail) scrollToBottom() {
 	m.offset = maxOffset
 }
 
+func (m TaskDetail) headerLines() int {
+	if m.task == nil {
+		return 2
+	}
+	n := 3 // title + statusLine + separator
+	if len(m.task.Issue.Labels) > 0 {
+		n++
+	}
+	if m.task.Issue.URL != "" {
+		n++
+	}
+	if m.task.PRURL != "" || m.task.Error != nil {
+		n++
+	}
+	return n
+}
+
 func (m TaskDetail) visibleLines() int {
-	v := m.height - 5
+	v := m.height - m.headerLines()
 	if v < 1 {
 		return 1
 	}
@@ -135,14 +168,38 @@ func (m TaskDetail) View() string {
 			Render(fmt.Sprintf("Error: %s", t.Error))
 	}
 
-	separator := lipgloss.NewStyle().
-		Foreground(lipgloss.Color("236")).
-		Render(strings.Repeat("─", m.width-4))
-
 	contentWidth := m.width - 4
 	if contentWidth < 10 {
 		contentWidth = 10
 	}
+
+	var labelsLine string
+	if len(t.Issue.Labels) > 0 {
+		names := make([]string, len(t.Issue.Labels))
+		for i, l := range t.Issue.Labels {
+			names[i] = l.Name
+		}
+		labelsLine = lipgloss.NewStyle().
+			PaddingLeft(1).
+			Foreground(lipgloss.Color("214")).
+			Render("Labels: " + strings.Join(names, ", "))
+	}
+
+	var urlLine string
+	if t.Issue.URL != "" {
+		url := t.Issue.URL
+		if len(url) > contentWidth {
+			url = url[:contentWidth-3] + "..."
+		}
+		urlLine = lipgloss.NewStyle().
+			PaddingLeft(1).
+			Foreground(lipgloss.Color("33")).
+			Render(url)
+	}
+
+	separator := lipgloss.NewStyle().
+		Foreground(lipgloss.Color("236")).
+		Render(strings.Repeat("─", m.width-4))
 
 	visible := m.visibleLines()
 	var logLines []string
@@ -156,11 +213,7 @@ func (m TaskDetail) View() string {
 			start = 0
 		}
 		for i := start; i < end; i++ {
-			line := t.Log[i]
-			if len(line) > contentWidth {
-				line = line[:contentWidth-3] + "..."
-			}
-			logLines = append(logLines, " "+line)
+			logLines = append(logLines, renderLogLine(t.Log[i], contentWidth))
 		}
 	}
 
@@ -171,10 +224,37 @@ func (m TaskDetail) View() string {
 	logContent := strings.Join(logLines, "\n")
 
 	parts := []string{title, statusLine}
+	if labelsLine != "" {
+		parts = append(parts, labelsLine)
+	}
+	if urlLine != "" {
+		parts = append(parts, urlLine)
+	}
 	if infoLine != "" {
 		parts = append(parts, infoLine)
 	}
 	parts = append(parts, separator, logContent)
 
 	return lipgloss.JoinVertical(lipgloss.Left, parts...)
+}
+
+func renderLogLine(ll claude.LogLine, maxWidth int) string {
+	text := ll.Text
+	if len(text) > maxWidth {
+		text = text[:maxWidth-3] + "..."
+	}
+
+	var style lipgloss.Style
+	switch ll.EventType {
+	case "tool_use":
+		style = logStyleToolUse
+	case "system":
+		style = logStyleSystem
+	case "result":
+		style = logStyleResult
+	default:
+		style = logStyleText
+	}
+
+	return " " + style.Render(text)
 }

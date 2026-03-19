@@ -32,6 +32,7 @@ func (r *Runner) Run(ctx context.Context) (<-chan StreamEvent, <-chan error) {
 			"-p", r.prompt,
 			"--output-format", "stream-json",
 			"--verbose",
+			"--allowedTools", "Read,Edit,Write,Bash",
 		)
 		cmd.Dir = r.workDir
 

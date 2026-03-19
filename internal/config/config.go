@@ -12,6 +12,7 @@ import (
 type Config struct {
 	Repo          string
 	RepoDir       string
+	DefaultBranch string
 	PollInterval  time.Duration
 	Label         string
 	WorkDir       string
@@ -42,6 +43,12 @@ func Load() (*Config, error) {
 	}
 	cfg.Repo = repo
 
+	defaultBranch, err := detectDefaultBranch(repoDir)
+	if err != nil {
+		return nil, fmt.Errorf("cannot detect default branch: %w", err)
+	}
+	cfg.DefaultBranch = defaultBranch
+
 	cfg.WorkDir = filepath.Join(repoDir, ".ccpilot-workspaces")
 
 	return cfg, nil
@@ -58,6 +65,20 @@ func detectGitRoot() (string, error) {
 		return "", fmt.Errorf("empty git root")
 	}
 	return root, nil
+}
+
+func detectDefaultBranch(repoDir string) (string, error) {
+	cmd := exec.Command("gh", "repo", "view", "--json", "defaultBranchRef", "-q", ".defaultBranchRef.name")
+	cmd.Dir = repoDir
+	output, err := cmd.Output()
+	if err != nil {
+		return "", fmt.Errorf("failed to detect default branch: %w", err)
+	}
+	branch := strings.TrimSpace(string(output))
+	if branch == "" {
+		return "main", nil
+	}
+	return branch, nil
 }
 
 func detectRepoName(repoDir string) (string, error) {

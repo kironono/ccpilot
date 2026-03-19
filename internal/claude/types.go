@@ -27,3 +27,8 @@ type ContentBlock struct {
 	ID    string `json:"id,omitempty"`
 	Input any    `json:"input,omitempty"`
 }
+
+type LogLine struct {
+	Text      string
+	EventType string // "text", "tool_use", "system", "result"
+}
