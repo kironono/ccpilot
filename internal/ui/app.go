@@ -29,11 +29,12 @@ type Model struct {
 	processing map[int]struct{}
 	processed  map[int]struct{}
 
-	issueList  components.IssueList
-	taskDetail components.TaskDetail
-	spinner    spinner.Model
+	issueTable  components.IssueTable
+	issueDetail components.IssueDetail
+	taskDetail  components.TaskDetail
+	spinner     spinner.Model
 
-	activePane int
+	activePane int // 0: table, 1: issue detail, 2: claude log
 	width      int
 	height     int
 	lastErr    error
@@ -41,9 +42,9 @@ type Model struct {
 	quitting   bool
 	showHelp   bool
 
-	cancelFuncs   map[int]context.CancelFunc
-	claudeEvents  map[int]<-chan claude.StreamEvent
-	claudeErrors  map[int]<-chan error
+	cancelFuncs  map[int]context.CancelFunc
+	claudeEvents map[int]<-chan claude.StreamEvent
+	claudeErrors map[int]<-chan error
 }
 
 func NewModel(cfg config.Config) Model {
@@ -52,14 +53,15 @@ func NewModel(cfg config.Config) Model {
 	s.Style = lipgloss.NewStyle().Foreground(lipgloss.Color("214"))
 
 	return Model{
-		config:      cfg,
-		ghClient:    github.NewClient(cfg.Repo),
-		tasks:       make([]*task.Task, 0),
-		processing:  make(map[int]struct{}),
-		processed:   make(map[int]struct{}),
-		issueList:   components.NewIssueList(),
-		taskDetail:  components.NewTaskDetail(),
-		spinner:     s,
+		config:       cfg,
+		ghClient:     github.NewClient(cfg.Repo),
+		tasks:        make([]*task.Task, 0),
+		processing:   make(map[int]struct{}),
+		processed:    make(map[int]struct{}),
+		issueTable:   components.NewIssueTable(),
+		issueDetail:  components.NewIssueDetail(),
+		taskDetail:   components.NewTaskDetail(),
+		spinner:      s,
 		cancelFuncs:  make(map[int]context.CancelFunc),
 		claudeEvents: make(map[int]<-chan claude.StreamEvent),
 		claudeErrors: make(map[int]<-chan error),
@@ -88,48 +90,58 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, tea.Quit
 
 		case key.Matches(msg, keys.Tab):
-			m.activePane = (m.activePane + 1) % 2
+			m.activePane = (m.activePane + 1) % 3
 
 		case key.Matches(msg, keys.Help):
 			m.showHelp = !m.showHelp
+			m.updateLayout()
 
 		case key.Matches(msg, keys.Refresh):
 			cmds = append(cmds, fetchIssuesCmd(m.ghClient, m.config.Label))
 
 		case key.Matches(msg, keys.Up):
-			if m.activePane == 0 {
-				m.issueList.MoveUp()
-				if t := m.issueList.TaskAtCursor(); t != nil {
-					m.taskDetail.SetTask(t)
-				}
-			} else {
+			switch m.activePane {
+			case 0:
+				m.issueTable.MoveUp()
+				m.syncDetailPanes()
+			case 1:
+				m.issueDetail.ScrollUp()
+			case 2:
 				m.taskDetail.ScrollUp()
 			}
 
 		case key.Matches(msg, keys.Down):
-			if m.activePane == 0 {
-				m.issueList.MoveDown()
-				if t := m.issueList.TaskAtCursor(); t != nil {
-					m.taskDetail.SetTask(t)
-				}
-			} else {
+			switch m.activePane {
+			case 0:
+				m.issueTable.MoveDown()
+				m.syncDetailPanes()
+			case 1:
+				m.issueDetail.ScrollDown()
+			case 2:
 				m.taskDetail.ScrollDown()
 			}
 
 		case key.Matches(msg, keys.PageUp):
-			if m.activePane == 1 {
+			switch m.activePane {
+			case 1:
+				m.issueDetail.PageUp()
+			case 2:
 				m.taskDetail.PageUp()
 			}
 
 		case key.Matches(msg, keys.PageDown):
-			if m.activePane == 1 {
+			switch m.activePane {
+			case 1:
+				m.issueDetail.PageDown()
+			case 2:
 				m.taskDetail.PageDown()
 			}
 
 		case key.Matches(msg, keys.Enter):
 			if m.activePane == 0 {
-				idx := m.issueList.Select()
+				idx := m.issueTable.Select()
 				if idx >= 0 && idx < len(m.tasks) {
+					m.issueDetail.SetTask(m.tasks[idx])
 					m.taskDetail.SetTask(m.tasks[idx])
 				}
 			}
@@ -161,7 +173,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				cmds = append(cmds, cmd)
 			}
 		}
-		m.issueList.SetTasks(m.tasks)
+		m.issueTable.SetTasks(m.tasks)
 
 	case issuesCheckedMsg:
 		if msg.err != nil {
@@ -174,7 +186,6 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		for _, num := range msg.withPR {
 			m.processed[num] = struct{}{}
 		}
-		// PR付きIssueをSkippedタスクとして追加
 		for _, issue := range msg.withPRIssues {
 			t := task.NewTask(issue)
 			t.Status = task.Skipped
@@ -184,7 +195,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			cmds = append(cmds, m.enqueueTask(issue)...)
 		}
 		if len(msg.issues) > 0 || len(msg.withPRIssues) > 0 {
-			m.issueList.SetTasks(m.tasks)
+			m.issueTable.SetTasks(m.tasks)
 		}
 
 	case worktreeReadyMsg:
@@ -205,7 +216,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			t.Log = append(t.Log, claude.LogLine{Text: "Starting Claude Code...", EventType: "system"})
 			cmds = append(cmds, m.runClaude(t))
 		}
-		m.issueList.SetTasks(m.tasks)
+		m.issueTable.SetTasks(m.tasks)
 
 	case claudeOutputMsg:
 		t := m.findTask(msg.issueNumber)
@@ -241,7 +252,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			t.Log = append(t.Log, claude.LogLine{Text: "Claude done. Checking for uncommitted changes...", EventType: "system"})
 			cmds = append(cmds, m.commitAndPush(t))
 		}
-		m.issueList.SetTasks(m.tasks)
+		m.issueTable.SetTasks(m.tasks)
 
 	case pushCompleteMsg:
 		t := m.findTask(msg.issueNumber)
@@ -260,7 +271,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			t.Log = append(t.Log, claude.LogLine{Text: "Creating pull request...", EventType: "system"})
 			cmds = append(cmds, m.createPR(t))
 		}
-		m.issueList.SetTasks(m.tasks)
+		m.issueTable.SetTasks(m.tasks)
 
 	case prCreatedMsg:
 		t := m.findTask(msg.issueNumber)
@@ -280,7 +291,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		delete(m.processing, msg.issueNumber)
 		m.processed[msg.issueNumber] = struct{}{}
 		delete(m.cancelFuncs, msg.issueNumber)
-		m.issueList.SetTasks(m.tasks)
+		m.issueTable.SetTasks(m.tasks)
 		cmds = append(cmds, m.startNextPending()...)
 
 	case taskStatusMsg:
@@ -293,11 +304,18 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if msg.info != "" {
 				t.Log = append(t.Log, claude.LogLine{Text: msg.info, EventType: "system"})
 			}
-			m.issueList.SetTasks(m.tasks)
+			m.issueTable.SetTasks(m.tasks)
 		}
 	}
 
 	return m, tea.Batch(cmds...)
+}
+
+func (m *Model) syncDetailPanes() {
+	if t := m.issueTable.TaskAtCursor(); t != nil {
+		m.issueDetail.SetTask(t)
+		m.taskDetail.SetTask(t)
+	}
 }
 
 func (m Model) View() string {
@@ -316,38 +334,73 @@ func (m Model) View() string {
 		help = m.viewHelp()
 	}
 
-	mainHeight := m.height - 3
+	// Calculate available height
+	// header(1) + statusBar(1) + separator between table and bottom(1) = 3
+	usableHeight := m.height - 2
 	if m.showHelp {
-		mainHeight -= 2
-	}
-	if mainHeight < 3 {
-		mainHeight = 3
+		usableHeight--
 	}
 
-	leftWidth := m.width * 3 / 10
+	// Table height: 35% of usable, clamped to [5, 15]
+	tableHeight := usableHeight * 35 / 100
+	if tableHeight < 5 {
+		tableHeight = 5
+	}
+	if tableHeight > 15 {
+		tableHeight = 15
+	}
+
+	// Bottom area: remaining height minus 1 for separator
+	bottomHeight := usableHeight - tableHeight - 1
+	if bottomHeight < 3 {
+		bottomHeight = 3
+	}
+
+	// Left/right widths for bottom panes
+	leftWidth := m.width * 40 / 100
 	if leftWidth < 20 {
 		leftWidth = 20
 	}
 	rightWidth := m.width - leftWidth
 
-	m.issueList.SetSize(leftWidth-2, mainHeight-2)
-	m.taskDetail.SetSize(rightWidth-2, mainHeight-2)
+	// Set sizes for components (subtract border space)
+	m.issueTable.SetSize(m.width-2, tableHeight-2)
+	m.issueDetail.SetSize(leftWidth-2, bottomHeight-2)
+	m.taskDetail.SetSize(rightWidth-2, bottomHeight-2)
 
-	leftContent := m.issueList.View()
-	rightContent := m.taskDetail.View()
-
-	var leftPane, rightPane string
+	// Render table pane
+	tableContent := m.issueTable.View()
+	var tablePane string
 	if m.activePane == 0 {
-		leftPane = activePaneStyle.Width(leftWidth - 2).Height(mainHeight - 2).Render(leftContent)
-		rightPane = paneStyle.Width(rightWidth - 2).Height(mainHeight - 2).Render(rightContent)
+		tablePane = activePaneStyle.Width(m.width - 2).Height(tableHeight - 2).Render(tableContent)
 	} else {
-		leftPane = paneStyle.Width(leftWidth - 2).Height(mainHeight - 2).Render(leftContent)
-		rightPane = activePaneStyle.Width(rightWidth - 2).Height(mainHeight - 2).Render(rightContent)
+		tablePane = paneStyle.Width(m.width - 2).Height(tableHeight - 2).Render(tableContent)
 	}
 
-	mainArea := lipgloss.JoinHorizontal(lipgloss.Top, leftPane, rightPane)
+	// Horizontal separator
+	sep := separatorStyle.Width(m.width).Render(strings.Repeat("─", m.width))
 
-	parts := []string{header, mainArea, statusBar}
+	// Render bottom left (issue detail)
+	leftContent := m.issueDetail.View()
+	var leftPane string
+	if m.activePane == 1 {
+		leftPane = activePaneStyle.Width(leftWidth - 2).Height(bottomHeight - 2).Render(leftContent)
+	} else {
+		leftPane = paneStyle.Width(leftWidth - 2).Height(bottomHeight - 2).Render(leftContent)
+	}
+
+	// Render bottom right (claude log)
+	rightContent := m.taskDetail.View()
+	var rightPane string
+	if m.activePane == 2 {
+		rightPane = activePaneStyle.Width(rightWidth - 2).Height(bottomHeight - 2).Render(rightContent)
+	} else {
+		rightPane = paneStyle.Width(rightWidth - 2).Height(bottomHeight - 2).Render(rightContent)
+	}
+
+	bottomArea := lipgloss.JoinHorizontal(lipgloss.Top, leftPane, rightPane)
+
+	parts := []string{header, tablePane, sep, bottomArea, statusBar}
 	if help != "" {
 		parts = append(parts, help)
 	}
@@ -356,14 +409,37 @@ func (m Model) View() string {
 }
 
 func (m *Model) updateLayout() {
-	leftWidth := m.width * 3 / 10
+	if m.width == 0 || m.height == 0 {
+		return
+	}
+
+	usableHeight := m.height - 2
+	if m.showHelp {
+		usableHeight--
+	}
+
+	tableHeight := usableHeight * 35 / 100
+	if tableHeight < 5 {
+		tableHeight = 5
+	}
+	if tableHeight > 15 {
+		tableHeight = 15
+	}
+
+	bottomHeight := usableHeight - tableHeight - 1
+	if bottomHeight < 3 {
+		bottomHeight = 3
+	}
+
+	leftWidth := m.width * 40 / 100
 	if leftWidth < 20 {
 		leftWidth = 20
 	}
 	rightWidth := m.width - leftWidth
-	mainHeight := m.height - 3
-	m.issueList.SetSize(leftWidth-2, mainHeight-2)
-	m.taskDetail.SetSize(rightWidth-2, mainHeight-2)
+
+	m.issueTable.SetSize(m.width-2, tableHeight-2)
+	m.issueDetail.SetSize(leftWidth-2, bottomHeight-2)
+	m.taskDetail.SetSize(rightWidth-2, bottomHeight-2)
 }
 
 func (m Model) viewHeader() string {
@@ -386,7 +462,7 @@ func (m Model) viewHeader() string {
 }
 
 func (m Model) viewStatusBar() string {
-	summary := m.issueList.Summary()
+	summary := m.issueTable.Summary()
 
 	var pollInfo string
 	if !m.lastPoll.IsZero() {
@@ -439,7 +515,6 @@ func (m *Model) checkAndFilterIssues(issues []github.Issue) tea.Cmd {
 		return nil
 	}
 
-	// 次のポーリングで重複チェックされないよう先にprocessedに登録
 	candidateNums := make([]int, len(candidates))
 	for i, issue := range candidates {
 		candidateNums[i] = issue.Number
@@ -486,8 +561,9 @@ func (m *Model) enqueueTask(issue github.Issue) []tea.Cmd {
 		cmds = append(cmds, m.prepareWorktree(t))
 	}
 
-	if m.issueList.SelectedIndex() == -1 {
-		m.issueList.Select()
+	if m.issueTable.SelectedIndex() == -1 {
+		m.issueTable.Select()
+		m.issueDetail.SetTask(m.tasks[0])
 		m.taskDetail.SetTask(m.tasks[0])
 	}
 
@@ -583,7 +659,6 @@ func listenClaudeCmd(issueNumber int, events <-chan claude.StreamEvent, errCh <-
 			select {
 			case event, ok := <-events:
 				if !ok {
-					// Channel closed, process is done
 					select {
 					case err := <-errCh:
 						return claudeDoneMsg{issueNumber: issueNumber, err: err}
@@ -595,9 +670,7 @@ func listenClaudeCmd(issueNumber int, events <-chan claude.StreamEvent, errCh <-
 				if len(lines) > 0 {
 					return claudeOutputMsg{issueNumber: issueNumber, event: event}
 				}
-				// Skip non-displayable events and continue reading
 			case err := <-errCh:
-				// Error received, drain remaining events
 				for range events {
 				}
 				return claudeDoneMsg{issueNumber: issueNumber, err: err}

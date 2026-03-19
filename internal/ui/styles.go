@@ -59,4 +59,12 @@ var (
 
 	helpStyle = lipgloss.NewStyle().
 			Foreground(lipgloss.Color("241"))
+
+	tableHeaderStyle = lipgloss.NewStyle().
+				Bold(true).
+				Foreground(lipgloss.Color("252")).
+				Background(lipgloss.Color("237"))
+
+	separatorStyle = lipgloss.NewStyle().
+			Foreground(lipgloss.Color("236"))
 )

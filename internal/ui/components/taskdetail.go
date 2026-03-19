@@ -1,12 +1,12 @@
 package components
 
 import (
-	"fmt"
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
 	"github.com/kironono/ccpilot/internal/claude"
 	"github.com/kironono/ccpilot/internal/task"
+	"github.com/mattn/go-runewidth"
 )
 
 var (
@@ -104,25 +104,9 @@ func (m *TaskDetail) scrollToBottom() {
 	m.offset = maxOffset
 }
 
-func (m TaskDetail) headerLines() int {
-	if m.task == nil {
-		return 2
-	}
-	n := 3 // title + statusLine + separator
-	if len(m.task.Issue.Labels) > 0 {
-		n++
-	}
-	if m.task.Issue.URL != "" {
-		n++
-	}
-	if m.task.PRURL != "" || m.task.Error != nil {
-		n++
-	}
-	return n
-}
-
 func (m TaskDetail) visibleLines() int {
-	v := m.height - m.headerLines()
+	// header: "Claude Log" title(1) + separator(1) = 2
+	v := m.height - 2
 	if v < 1 {
 		return 1
 	}
@@ -139,81 +123,37 @@ func (m TaskDetail) View() string {
 		Foreground(lipgloss.Color("170")).
 		PaddingLeft(1)
 
+	title := titleStyle.Render("Claude Log")
+
+	separatorStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("236"))
+	separator := separatorStyle.Render(strings.Repeat("─", m.width-2))
+
 	if m.task == nil {
-		title := titleStyle.Render("Task Detail")
 		empty := lipgloss.NewStyle().
 			Foreground(lipgloss.Color("241")).
 			PaddingLeft(1).
-			Render("Select an issue to view details")
-		return lipgloss.JoinVertical(lipgloss.Left, title, empty)
+			Render("Select an issue to view log")
+		return lipgloss.JoinVertical(lipgloss.Left, title, separator, empty)
 	}
 
-	t := m.task
-	title := titleStyle.Render(fmt.Sprintf("#%d: %s", t.Issue.Number, t.Issue.Title))
-
-	statusLine := lipgloss.NewStyle().
-		PaddingLeft(1).
-		Render(fmt.Sprintf("Status: %s  Branch: %s", t.Status.String(), t.Branch))
-
-	var infoLine string
-	if t.PRURL != "" {
-		infoLine = lipgloss.NewStyle().
-			PaddingLeft(1).
-			Foreground(lipgloss.Color("42")).
-			Render(fmt.Sprintf("PR: %s", t.PRURL))
-	} else if t.Error != nil {
-		infoLine = lipgloss.NewStyle().
-			PaddingLeft(1).
-			Foreground(lipgloss.Color("196")).
-			Render(fmt.Sprintf("Error: %s", t.Error))
-	}
-
-	contentWidth := m.width - 4
+	contentWidth := m.width - 5 // 1 char for scrollbar
 	if contentWidth < 10 {
 		contentWidth = 10
 	}
 
-	var labelsLine string
-	if len(t.Issue.Labels) > 0 {
-		names := make([]string, len(t.Issue.Labels))
-		for i, l := range t.Issue.Labels {
-			names[i] = l.Name
-		}
-		labelsLine = lipgloss.NewStyle().
-			PaddingLeft(1).
-			Foreground(lipgloss.Color("214")).
-			Render("Labels: " + strings.Join(names, ", "))
-	}
-
-	var urlLine string
-	if t.Issue.URL != "" {
-		url := t.Issue.URL
-		if len(url) > contentWidth {
-			url = url[:contentWidth-3] + "..."
-		}
-		urlLine = lipgloss.NewStyle().
-			PaddingLeft(1).
-			Foreground(lipgloss.Color("33")).
-			Render(url)
-	}
-
-	separator := lipgloss.NewStyle().
-		Foreground(lipgloss.Color("236")).
-		Render(strings.Repeat("─", m.width-4))
-
 	visible := m.visibleLines()
 	var logLines []string
-	if len(t.Log) > 0 {
+	if len(m.task.Log) > 0 {
 		end := m.offset + visible
-		if end > len(t.Log) {
-			end = len(t.Log)
+		if end > len(m.task.Log) {
+			end = len(m.task.Log)
 		}
 		start := m.offset
 		if start < 0 {
 			start = 0
 		}
 		for i := start; i < end; i++ {
-			logLines = append(logLines, renderLogLine(t.Log[i], contentWidth))
+			logLines = append(logLines, renderLogLine(m.task.Log[i], contentWidth))
 		}
 	}
 
@@ -223,25 +163,13 @@ func (m TaskDetail) View() string {
 
 	logContent := strings.Join(logLines, "\n")
 
-	parts := []string{title, statusLine}
-	if labelsLine != "" {
-		parts = append(parts, labelsLine)
-	}
-	if urlLine != "" {
-		parts = append(parts, urlLine)
-	}
-	if infoLine != "" {
-		parts = append(parts, infoLine)
-	}
-	parts = append(parts, separator, logContent)
-
-	return lipgloss.JoinVertical(lipgloss.Left, parts...)
+	return lipgloss.JoinVertical(lipgloss.Left, title, separator, logContent)
 }
 
 func renderLogLine(ll claude.LogLine, maxWidth int) string {
 	text := ll.Text
-	if len(text) > maxWidth {
-		text = text[:maxWidth-3] + "..."
+	if runewidth.StringWidth(text) > maxWidth {
+		text = runewidth.Truncate(text, maxWidth-3, "...")
 	}
 
 	var style lipgloss.Style
