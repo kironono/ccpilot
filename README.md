@@ -1,77 +1,84 @@
 # ccpilot
 
-GitHub Issue を自動的に解決する CLI ツールです。指定したラベルが付いた Issue を監視し、Claude Code を使って自動で実装・コミット・PR 作成までを行います。
+A CLI tool that automatically resolves GitHub Issues. It monitors Issues with a specified label and uses Claude Code to automatically implement, commit, and create PRs.
 
-## 必要なツール
+## Prerequisites
 
-- [Go](https://golang.org/) 1.26.1 以上
-- [gh](https://cli.github.com/) (GitHub CLI) - 認証済みであること
+- [Go](https://golang.org/) 1.26.1 or later
+- [gh](https://cli.github.com/) (GitHub CLI) - must be authenticated
 - [claude](https://claude.ai/claude-code) (Claude Code CLI)
 
-## インストール
+## Installation
 
 ```bash
 go build -o ccpilot ./
 ```
 
-## 使い方
+## Usage
 
 ```bash
-./ccpilot [オプション]
+./ccpilot [options]
 ```
 
-### オプション
+### Options
 
-| フラグ | デフォルト値 | 説明 |
+| Flag | Default | Description |
 |---|---|---|
-| `-label` | `ai-ready` | 監視対象の GitHub Issue ラベル |
-| `-interval` | `60s` | Issue のポーリング間隔 |
-| `-concurrency` | `1` | 同時実行タスク数の上限 |
+| `-label` | `ai-ready` | GitHub Issue label to monitor |
+| `-interval` | `60s` | Polling interval for Issues |
+| `-concurrency` | `1` | Maximum number of concurrent tasks |
 
-### 実行例
+### Examples
 
 ```bash
-# デフォルト設定で実行
+# Run with default settings
 ./ccpilot
 
-# カスタム設定で実行
+# Run with custom settings
 ./ccpilot -label "ai-ready" -interval 30s -concurrency 2
 ```
 
-## 動作の流れ
+## How It Works
 
-1. 指定ラベルが付いた GitHub Issue を定期的に取得
-2. Issue ごとに git worktree を `.ccpilot-workspaces/` 配下に作成
-3. Issue の内容をプロンプトとして Claude Code を実行
-4. 変更があればコミット・プッシュし、PR を自動作成
+1. Periodically fetches GitHub Issues with the specified label
+2. Creates a git worktree for each Issue under `.ccpilot-workspaces/`
+3. Runs Claude Code with the Issue content as the prompt
+4. If changes are made, commits, pushes, and automatically creates a PR
 
-### タスクのステータス
+### Task Statuses
 
-| ステータス | 説明 |
+| Status | Description |
 |---|---|
-| Pending | 処理待ち |
-| Preparing | worktree を作成中 |
-| Running | Claude Code を実行中 |
-| Committing | 変更をコミット中 |
-| CreatingPR | PR を作成中 |
-| Completed | 完了 |
-| Failed | 失敗 |
+| Pending | Waiting to be processed |
+| Preparing | Creating worktree |
+| Running | Executing Claude Code |
+| Committing | Committing changes |
+| CreatingPR | Creating a pull request |
+| Completed | Successfully finished |
+| Failed | An error occurred |
+| Skipped | Skipped because a PR already exists |
 
 ## TUI
 
-実行中はターミナル UI が表示されます。
+A terminal UI is displayed while running.
 
-- **左ペイン**: Issue 一覧とステータス
-- **右ペイン**: 選択中タスクの実行ログ
+- **Left pane**: Issue list and statuses
+- **Right pane**: Execution log for the selected task
 
-### キーバインド
+### Key Bindings
 
-| キー | 操作 |
+| Key | Action |
 |---|---|
-| `↑` / `k` | カーソルを上に移動 |
-| `↓` / `j` | カーソルを下に移動 |
-| `q` / `Ctrl+C` | 終了 |
+| `↑` / `k` | Move cursor up |
+| `↓` / `j` | Move cursor down |
+| `Tab` | Switch pane |
+| `Enter` | Open actions |
+| `Esc` | Close |
+| `r` | Refresh |
+| `PgUp` / `PgDn` | Page up / Page down |
+| `?` | Help |
+| `q` / `Ctrl+C` | Quit |
 
-## ライセンス
+## License
 
 MIT
