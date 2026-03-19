@@ -3,6 +3,7 @@ package components
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/charmbracelet/lipgloss"
 	"github.com/kironono/ccpilot/internal/task"
@@ -124,10 +125,12 @@ func (m IssueTable) View() string {
 		return ""
 	}
 
-	idWidth := 8
-	statusWidth := 12
-	// 3 = spaces between columns
-	titleWidth := m.width - idWidth - statusWidth - 3
+	statusWidth := 10
+	issueWidth := 8
+	createdByWidth := 16
+	createdOnWidth := 14
+	// 6 = spaces between 5 columns (1 leading + 5 separators)
+	titleWidth := m.width - statusWidth - issueWidth - createdByWidth - createdOnWidth - 6
 	if titleWidth < 10 {
 		titleWidth = 10
 	}
@@ -137,17 +140,13 @@ func (m IssueTable) View() string {
 		Foreground(lipgloss.Color("252")).
 		Background(lipgloss.Color("237"))
 
-	header := headerStyle.Render(
-		fmt.Sprintf(" %-*s %-*s %*s",
-			idWidth-1, "ID",
+	header := headerStyle.Width(m.width).Render(
+		fmt.Sprintf(" %-*s %-*s %-*s %-*s %-*s",
+			statusWidth, "Status",
+			issueWidth, "Issue",
 			titleWidth, "Title",
-			statusWidth, "Status"))
-	// Ensure header fills full width
-	header = headerStyle.Width(m.width).Render(
-		fmt.Sprintf(" %-*s %-*s %*s",
-			idWidth-1, "ID",
-			titleWidth, "Title",
-			statusWidth, "Status"))
+			createdByWidth, "Created by",
+			createdOnWidth, "Created on"))
 
 	separatorStyle := lipgloss.NewStyle().
 		Foreground(lipgloss.Color("236"))
@@ -169,7 +168,7 @@ func (m IssueTable) View() string {
 		}
 		for i := m.offset; i < end; i++ {
 			t := m.tasks[i]
-			rows = append(rows, m.renderRow(t, i, idWidth, titleWidth, statusWidth))
+			rows = append(rows, m.renderRow(t, i, statusWidth, issueWidth, titleWidth, createdByWidth, createdOnWidth))
 		}
 	}
 
@@ -205,34 +204,96 @@ func statusStyleForTask(s task.Status) lipgloss.Style {
 	}
 }
 
-func (m IssueTable) renderRow(t *task.Task, idx, idWidth, titleWidth, statusWidth int) string {
-	id := fmt.Sprintf("#%d", t.Issue.Number)
+func (m IssueTable) renderRow(t *task.Task, idx, statusWidth, issueWidth, titleWidth, createdByWidth, createdOnWidth int) string {
+	// Determine row background color
+	var rowBg lipgloss.TerminalColor
+	if idx == m.cursor {
+		rowBg = lipgloss.Color("237")
+	} else if idx == m.selected {
+		rowBg = lipgloss.Color("235")
+	}
+
+	statusStyle := statusStyleForTask(t.Status)
+	if rowBg != nil {
+		statusStyle = statusStyle.Background(rowBg)
+	}
+	status := statusStyle.Render(runewidth.FillRight(t.Status.String(), statusWidth))
+
+	issue := fmt.Sprintf("#%d", t.Issue.Number)
+	issueStyle := lipgloss.NewStyle().
+		Foreground(lipgloss.Color("33")).
+		Bold(true)
+	if rowBg != nil {
+		issueStyle = issueStyle.Background(rowBg)
+	}
+	issueStyled := issueStyle.Render(runewidth.FillRight(issue, issueWidth))
+
 	title := t.Issue.Title
 	if runewidth.StringWidth(title) > titleWidth {
 		title = runewidth.Truncate(title, titleWidth-3, "...")
 	}
-
-	statusStyle := statusStyleForTask(t.Status)
-	status := statusStyle.Render(fmt.Sprintf("%s", t.Status.String()))
-
-	idStyled := lipgloss.NewStyle().
-		Foreground(lipgloss.Color("33")).
-		Bold(true).
-		Render(fmt.Sprintf("%-*s", idWidth, id))
-
 	titlePadded := runewidth.FillRight(title, titleWidth)
 
-	line := fmt.Sprintf(" %s %s %*s",
-		idStyled,
-		titlePadded,
-		statusWidth, status)
+	createdBy := t.Issue.Author.Login
+	if runewidth.StringWidth(createdBy) > createdByWidth {
+		createdBy = runewidth.Truncate(createdBy, createdByWidth-3, "...")
+	}
+	createdByPadded := runewidth.FillRight(createdBy, createdByWidth)
+
+	createdOn := formatRelativeTime(t.Issue.CreatedAt)
+	if runewidth.StringWidth(createdOn) > createdOnWidth {
+		createdOn = runewidth.Truncate(createdOn, createdOnWidth-3, "...")
+	}
+	createdOnPadded := runewidth.FillRight(createdOn, createdOnWidth)
+
+	// Apply row background to plain text cells
+	textStyle := lipgloss.NewStyle()
+	if rowBg != nil {
+		textStyle = textStyle.Background(rowBg)
+	}
+
+	sep := textStyle.Render(" ")
+	line := sep + status + sep + issueStyled + sep + textStyle.Render(titlePadded) + sep + textStyle.Render(createdByPadded) + sep + textStyle.Render(createdOnPadded)
 
 	rowStyle := lipgloss.NewStyle().Width(m.width)
-	if idx == m.cursor {
-		rowStyle = rowStyle.Background(lipgloss.Color("237"))
-	} else if idx == m.selected {
-		rowStyle = rowStyle.Background(lipgloss.Color("235"))
+	if rowBg != nil {
+		rowStyle = rowStyle.Background(rowBg)
 	}
 
 	return rowStyle.Render(line)
+}
+
+func formatRelativeTime(t time.Time) string {
+	if t.IsZero() {
+		return ""
+	}
+	d := time.Since(t)
+	switch {
+	case d < time.Minute:
+		return "just now"
+	case d < time.Hour:
+		m := int(d.Minutes())
+		if m == 1 {
+			return "1 minute ago"
+		}
+		return fmt.Sprintf("%d minutes ago", m)
+	case d < 24*time.Hour:
+		h := int(d.Hours())
+		if h == 1 {
+			return "1 hour ago"
+		}
+		return fmt.Sprintf("%d hours ago", h)
+	case d < 30*24*time.Hour:
+		days := int(d.Hours() / 24)
+		if days == 1 {
+			return "1 day ago"
+		}
+		return fmt.Sprintf("%d days ago", days)
+	default:
+		months := int(d.Hours() / 24 / 30)
+		if months <= 1 {
+			return "1 month ago"
+		}
+		return fmt.Sprintf("%d months ago", months)
+	}
 }

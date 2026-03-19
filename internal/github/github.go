@@ -21,7 +21,7 @@ func (c *Client) FetchIssues(ctx context.Context, label string) ([]Issue, error)
 		"--repo", c.repo,
 		"--label", label,
 		"--state", "open",
-		"--json", "number,title,body,url,labels,state",
+		"--json", "number,title,body,url,labels,state,author,createdAt",
 		"--limit", "100",
 	)
 	output, err := cmd.Output()
