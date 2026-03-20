@@ -6,15 +6,16 @@ A CLI tool that automatically processes GitHub Issues. It monitors GitHub Issues
 
 - **Language:** Go 1.26.1
 - **Module:** `github.com/kironono/ccpilot`
-- **Main dependencies:** bubbletea (TUI), bubbles (UI components), lipgloss (styling), go-runewidth (character width calculation)
+- **Main dependencies:** bubbletea (TUI), bubbles (UI components), lipgloss (styling), go-runewidth (character width calculation), cobra (CLI framework)
 - **External CLI dependencies:** `gh` (GitHub CLI), `claude` (Claude Code CLI)
 
 ## Directory Structure
 
 ```
-main.go                        # Entry point (prerequisite checks, config loading, TUI startup)
+main.go                        # Entry point (delegates to cmd.Execute)
 internal/
-  config/config.go             # CLI flags and configuration loading
+  cmd/root.go                  # Cobra root command, flag definitions, prerequisites
+  config/config.go             # Configuration loading and git repository detection
   claude/                      # Claude Code CLI execution and stream processing
     claude.go                  # Runner: execute claude CLI with prompts
     stream.go                  # JSON stream event extraction and formatting
@@ -44,9 +45,18 @@ internal/
 # Build
 go build -o ccpilot .
 
+# Build with version injection
+go build -ldflags "-X github.com/kironono/ccpilot/internal/cmd.Version=v0.1.0 \
+  -X github.com/kironono/ccpilot/internal/cmd.Commit=$(git rev-parse --short HEAD) \
+  -X github.com/kironono/ccpilot/internal/cmd.Date=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+  -o ccpilot .
+
 # Run (inside a GitHub repository)
 ./ccpilot
-./ccpilot -interval 30s -label "ai-ready" -concurrency 2
+./ccpilot --interval 30s --label "ai-ready" --concurrency 2
+./ccpilot -i 30s -l "ai-ready" -c 2   # Short flags
+./ccpilot --version                     # Show version
+./ccpilot --help                        # Show help
 ```
 
 ## Prerequisites

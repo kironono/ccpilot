@@ -1,7 +1,6 @@
 package config
 
 import (
-	"flag"
 	"fmt"
 	"os/exec"
 	"path/filepath"
@@ -19,17 +18,12 @@ type Config struct {
 	MaxConcurrent int
 }
 
-func Load() (*Config, error) {
+func Load(pollInterval time.Duration, label string, maxConcurrent int) (*Config, error) {
 	cfg := &Config{
-		Label:         "ai-ready",
-		PollInterval:  60 * time.Second,
-		MaxConcurrent: 1,
+		PollInterval:  pollInterval,
+		Label:         label,
+		MaxConcurrent: maxConcurrent,
 	}
-
-	flag.DurationVar(&cfg.PollInterval, "interval", cfg.PollInterval, "Polling interval")
-	flag.StringVar(&cfg.Label, "label", cfg.Label, "Issue label to monitor")
-	flag.IntVar(&cfg.MaxConcurrent, "concurrency", cfg.MaxConcurrent, "Max concurrent tasks")
-	flag.Parse()
 
 	repoDir, err := detectGitRoot()
 	if err != nil {
